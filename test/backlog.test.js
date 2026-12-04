@@ -539,9 +539,42 @@ test("Length puts the shortest first, unknown last, and units don't interleave",
   setSort("title");
 });
 
+test("Reviews puts every source's score on one 0-100 scale", () => {
+  const { reviewScore } = window.LifeLogBacklog;
+  assert.strictEqual(reviewScore({ externalRating: "84 Metacritic" }), 84);
+  assert.strictEqual(reviewScore({ externalRating: "76% users" }), 76);
+  assert.strictEqual(reviewScore({ externalRating: "7.8 TMDB" }), 78);
+  assert.strictEqual(reviewScore({ externalRating: "85% AniList" }), 85);
+  assert.strictEqual(reviewScore({ externalRating: "8.6 Jikan" }), 86);
+  assert.strictEqual(reviewScore({ externalRating: "4.2 OL" }), 84);
+  assert.strictEqual(reviewScore({ externalRating: "4 Google Books" }), 80);
+  assert.strictEqual(reviewScore({ externalRating: "4.5 Hardcover" }), 90);
+  assert.strictEqual(reviewScore({ externalRating: "88 IGDB" }), 88);
+  assert.strictEqual(reviewScore({ externalRating: "72% IGDB users" }), 72);
+  assert.strictEqual(reviewScore({ externalRating: "8" }), 80, "a typed 8 reads as out of 10");
+  assert.strictEqual(reviewScore({ reviews: { opencritic: { score: 91 }, metauser: { score: 70 } } }), 91);
+  assert.strictEqual(reviewScore({ reviews: { metauser: { score: 70 } } }), 70);
+  assert.strictEqual(reviewScore({ externalRating: "80 Metacritic", reviews: { opencritic: { score: 91 } } }), 80, "the source's own score wins");
+  assert.strictEqual(reviewScore({}), null);
+  assert.strictEqual(reviewScore({ externalRating: "great" }), null);
+});
+
+test("Reviews puts the best reviewed first and unknown last", () => {
+  setSort("reviews");
+  const great = band1({ title: "Great", externalRating: "9.1 TMDB" });
+  const good = band1({ title: "Good", externalRating: "80 Metacritic" });
+  const book = band1({ title: "Book", externalRating: "4.5 Hardcover" });
+  const unknown = band1({ title: "Aaa Unknown" });
+  assert.ok(compareBacklog(great, book) < 0);
+  assert.ok(compareBacklog(book, good) < 0, "a 4.5/5 book is above an 80/100 game");
+  assert.ok(compareBacklog(unknown, good) > 0, "no score led the list as if it were zero");
+  setSort("title");
+});
+
 test("title breaks every tie, so equal items don't swap places between renders", () => {
   for (const [v, extra] of [["added-new", { createdAt: "2026-01-01" }], ["added-old", { createdAt: "2026-01-01" }],
-                            ["release", { releaseDate: "2027-01-01" }], ["price", { __price: 10 }], ["length", { length: "10 hrs" }]]) {
+                            ["release", { releaseDate: "2027-01-01" }], ["price", { __price: 10 }], ["length", { length: "10 hrs" }],
+                            ["reviews", { externalRating: "80 Metacritic" }]]) {
     setSort(v);
     const a = band1({ title: "Aaa", ...extra });
     const b = band1({ title: "Bbb", ...extra });

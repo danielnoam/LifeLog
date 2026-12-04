@@ -28,7 +28,63 @@ function loadPlaywright() {
   process.exit(2);
 }
 
-const { chromium } = loadPlaywright();
+const playwright = loadPlaywright();
+
+// December and early January the app offers the year's recap over whatever
+// is on screen (recap.js, maybeOfferRecap), which covers the page and turns
+// every other suite's clicks into timeouts. Every context marks this year
+// and last as seen before the app reads its settings, on every load, and
+// keeps the mark through a suite's own write of the visual settings (an init
+// script of its own, or a setItem before a reload). The mark is the string
+// "harness" rather than true, so recap.js can turn it off and test the offer
+// itself (dropHarnessRecapMark).
+function markRecapSeen() {
+  const KEY = "lifelog-visual-settings-v1";
+  const y = new Date().getFullYear();
+  const withMark = (raw) => {
+    if (window.__noHarnessRecapMark) return raw;
+    let v;
+    try { v = JSON.parse(raw || "{}") || {}; } catch (e) { return raw; }
+    if (typeof v !== "object" || Array.isArray(v)) return raw;
+    const seen = { ...(v.recapSeen || {}) };
+    for (const year of [y, y - 1]) if (!seen[year]) seen[year] = "harness";
+    return JSON.stringify({ ...v, recapSeen: seen });
+  };
+  try {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, val) {
+      return set.call(this, k, this === window.localStorage && k === KEY ? withMark(String(val)) : val);
+    };
+    localStorage.setItem(KEY, localStorage.getItem(KEY) || "{}");
+  } catch (e) { /* storage blocked: nothing to mark */ }
+}
+function dropHarnessRecapMark() {
+  window.__noHarnessRecapMark = true;
+  try {
+    const KEY = "lifelog-visual-settings-v1";
+    const v = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (!v || !v.recapSeen) return;
+    for (const y of Object.keys(v.recapSeen)) if (v.recapSeen[y] === "harness") delete v.recapSeen[y];
+    localStorage.setItem(KEY, JSON.stringify(v));
+  } catch (e) { /* nothing to drop */ }
+}
+const chromium = Object.create(playwright.chromium);
+chromium.launch = async (...args) => {
+  const browser = await playwright.chromium.launch(...args);
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const ctx = await newContext(...a);
+    await ctx.addInitScript(markRecapSeen);
+    return ctx;
+  };
+  browser.newPage = async (...a) => {
+    const ctx = await browser.newContext(...a);
+    const page = await ctx.newPage();
+    page.on("close", () => ctx.close().catch(() => {}));
+    return page;
+  };
+  return browser;
+};
 
 // run-all.js serves the app and passes the port down. A suite run on its own
 // falls back to the usual hand-started server.
@@ -76,4 +132,4 @@ const forgetCopy = (page) => page.evaluate(() => new Promise((resolve) => {
   };
 }));
 
-module.exports = { chromium, BASE, tally, seed, settled, forgetCopy };
+module.exports = { chromium, BASE, tally, seed, settled, forgetCopy, dropHarnessRecapMark };

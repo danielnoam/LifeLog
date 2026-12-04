@@ -2,7 +2,7 @@
 // The unit tests cover what it says; this covers the parts only a browser
 // can answer — that it opens, moves, ends, offers itself in December exactly
 // once, and doesn't do so in June.
-const { chromium, BASE } = require("./harness");
+const { chromium, BASE, dropHarnessRecapMark } = require("./harness");
 let pass = 0, fail = 0;
 const check = (n, ok, extra) => { ok ? pass++ : fail++; console.log((ok ? "  ok   - " : "  FAIL - ") + n + (ok || extra === undefined ? "" : "  [" + JSON.stringify(extra) + "]")); };
 
@@ -36,6 +36,9 @@ async function app(browser, { now, seed = SEED, visual } = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errs.push("console: " + m.text()); });
   // Freeze the clock before any app code runs, so "is it December" is the
   // test's decision and not the day the suite happens to be run.
+  // The harness marks the real year's recap as seen for every other suite;
+  // this one is about the offer, so it takes that mark off.
+  await page.addInitScript(dropHarnessRecapMark);
   if (now) {
     await page.addInitScript((iso) => {
       const fixed = new Date(iso).getTime();

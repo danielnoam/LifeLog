@@ -1420,6 +1420,7 @@ Keel.i18n.strings("he", {
   "Left to do": "נשאר לעשות",
   "Length": "אורך",
   "Length, shortest": "אורך, מהקצר",
+  "Reviews, best": "ביקורות, מהטובות",
   "Let the day go": "ביטול סימון היום",
   "Lets LifeLog create the repo for you, but can reach every repo you own": "מאפשר ל-LifeLog ליצור את המאגר, אבל יש לו גישה לכל המאגרים בחשבון",
   "Letterboxd": "Letterboxd",
