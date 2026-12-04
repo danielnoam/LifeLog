@@ -282,7 +282,11 @@ const SHOTS = [
   { name: "pick", ui: { view: "backlog", backlogMode: "entries" }, noScroll: true,
     go: async (page) => {
       await page.click(".pick-open-btn");
-      await page.evaluate(() => { for (let i = 0; i < 20 && !/Starfall/.test(document.querySelector("#pickModalTitle").textContent); i++) document.querySelector("#pickRerollBtn").click(); });
+      // Reopening draws again without counting a pass, as Again would.
+      for (let i = 0; i < 30 && !/Starfall/.test(await page.textContent("#pickModalTitle")); i++) {
+        await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+        await page.click(".pick-open-btn"); await page.waitForTimeout(150);
+      }
     } },
   { name: "next-releases", ui: { view: "backlog", backlogMode: "upcoming" }, visual: { outTodaySheet: "hide" } },
   { name: "item-sheet", ui: { view: "backlog", backlogMode: "entries" },

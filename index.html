@@ -832,17 +832,18 @@
     </div>
   </div>
 
-  <!-- Pick (0.296.0): the Backlog's one "let something else decide" sheet.
-       Two sources under one switch: a draw from the backlog, revealed as a
-       shuffle of covers or on the wheel, and the wheel of options you type
-       yourself. Built by backlog.js (the draw) and wheel.js (the wheel). -->
+  <!-- Pick (0.296.0, reworked 2026-12): the Backlog's one "let something
+       else decide" sheet. Two tabs: Card, a shuffle of covers settling on
+       the pick, and Wheel, the titles as slices sized by their odds. A
+       computer shows the pick beside the wheel. Built by backlog.js (the
+       draw) and wheel.js (the wheel). -->
   <div class="modal-overlay" id="pickModal" hidden>
     <div class="modal pick-modal" role="dialog" aria-modal="true" aria-labelledby="pickHeading">
       <div class="modal-head pick-head">
         <h2 id="pickHeading" data-t>Pick for me</h2>
-        <div class="seg pick-source" role="group" aria-label="Pick from" data-t-attr="aria-label">
-          <button type="button" class="seg-btn" data-pick="backlog" aria-pressed="true" data-t>Backlog</button>
-          <button type="button" class="seg-btn" data-pick="own" aria-pressed="false" data-t>My list</button>
+        <div class="seg pick-source" role="group" aria-label="Show the pick as" data-t-attr="aria-label">
+          <button type="button" class="seg-btn" data-pick="card" aria-pressed="true"><span data-ico="layers"></span> <span data-t>Card</span></button>
+          <button type="button" class="seg-btn" data-pick="wheel" aria-pressed="false"><span data-ico="dices"></span> <span data-t>Wheel</span></button>
         </div>
         <button type="button" class="btn btn-icon" id="pickCloseBtn" title="Close" aria-label="Close pick" data-t-attr="title,aria-label"><span data-ico="x"></span></button>
       </div>
@@ -853,18 +854,7 @@
         <div class="pick-scope-chips" id="pickCats"></div>
         <span class="pick-scope-count" id="pickCount"></span>
       </div>
-      <div class="pick-card" id="pickCard">
-        <div class="pick-art" id="pickCover">
-          <img id="pickCoverImg" src="" alt="" draggable="false" />
-        </div>
-        <div class="pick-body">
-          <p class="pick-eyebrow" id="pickModalCategory"></p>
-          <h3 class="pick-title" id="pickModalTitle"></h3>
-          <div id="pickMeta" class="pick-meta"></div>
-          <div id="pickLinks" class="pick-links"></div>
-        </div>
-      </div>
-      <!-- The wheel: the backlog draw's other reveal, and the whole of My list. -->
+      <!-- The wheel, on the Wheel tab. -->
       <div class="pick-wheel" id="pickWheel" hidden>
         <p class="muted wheel-hint" id="wheelHint" hidden></p>
         <div class="wheel-stage">
@@ -872,23 +862,28 @@
           <canvas id="wheelCanvas" role="img" aria-label="Random wheel" data-t-attr="aria-label"></canvas>
           <button type="button" class="wheel-hub" id="wheelSpinBtn" data-t>Spin</button>
         </div>
-        <p class="wheel-empty muted" id="wheelEmpty" hidden data-t>Nothing on the wheel yet — add some options below.</p>
-        <p class="wheel-result" id="wheelResult" role="status" aria-live="polite" hidden>
-          <span class="wheel-result-eyebrow"><span data-t>It landed on</span></span>
-          <span class="wheel-result-text" id="wheelResultText"></span>
-        </p>
-        <div class="wheel-edit" id="wheelEdit" hidden>
-          <label><span data-t>Options — one per line</span>
-            <textarea id="wheelOptions" rows="6" placeholder="Pizza&#10;Ramen&#10;Whatever is in the fridge"></textarea>
-          </label>
-          <button type="button" class="btn btn-sm" id="wheelApplyBtn" data-t>Use these</button>
+      </div>
+      <!-- Beside the wheel on a computer, before it lands: what's on it and
+           the chance of each. -->
+      <div class="pick-odds" id="pickOdds" hidden>
+        <p class="pick-eyebrow" data-t>On the wheel</p>
+        <ol class="pick-odds-list" id="pickOddsList"></ol>
+        <p class="pick-odds-note muted" data-t>Each title you pass on comes up less for a month.</p>
+      </div>
+      <div class="pick-card" id="pickCard">
+        <div class="pick-art" id="pickCover">
+          <img id="pickCoverImg" src="" alt="" draggable="false" />
+        </div>
+        <div class="pick-body">
+          <p class="pick-eyebrow" id="pickModalCategory"></p>
+          <h3 class="pick-title" id="pickModalTitle"></h3>
+          <p class="pick-passes" id="pickPasses" hidden></p>
+          <div id="pickMeta" class="pick-meta"></div>
+          <div id="pickLinks" class="pick-links"></div>
         </div>
       </div>
       <div class="modal-actions pick-actions">
         <button type="button" class="btn" id="pickRerollBtn"><span data-ico="refresh-cw"></span> <span data-t>Again</span></button>
-        <button type="button" class="btn" id="pickRevealBtn" aria-pressed="false" title="Reveal the pick on a wheel" data-t-attr="title"><span data-ico="dices"></span> <span data-t>Wheel</span></button>
-        <button type="button" class="btn" id="wheelEditBtn" aria-expanded="false" hidden><span data-ico="pencil"></span> <span data-t>Edit options</span></button>
-        <button type="button" class="btn" id="wheelRemoveBtn" hidden data-t>Remove & spin</button>
         <span class="spacer"></span>
         <button type="button" class="btn" id="pickStartBtn"><span data-ico="play"></span> <span data-t>Start</span></button>
         <button type="button" class="btn btn-primary" id="pickOpenBtn" data-t>Open</button>

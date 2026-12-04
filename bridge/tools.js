@@ -924,7 +924,7 @@ const TOOLS = [
   },
   {
     name: "lifelog_pick",
-    description: "Pick something from the backlog at random, as the Backlog's Pick sheet does: only titles you could start today (not dropped, not started, already out). Narrow it like the sheet's chips. Doesn't change anything; the app's own picks also avoid what it showed recently, which this doesn't know about.",
+    description: "Pick something from the backlog at random, as the Backlog's Pick sheet does: only titles you could start today (not dropped, not started, already out), with the same odds, so a title passed on in the app (pickPasses) comes up less for 30 days. Narrow it like the sheet's chips. Doesn't change anything, and doesn't count as a pass.",
     readOnly: true,
     input: {
       category: S.str("Only this backlog category"),
@@ -943,12 +943,16 @@ const TOOLS = [
         && (!a.length || Backlog.lengthBand(b) === a.length));
       if (!pool.length) return "Nothing in the backlog matches that.";
       const n = Math.max(1, Math.min(10, Math.floor(+a.count || 1)));
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+      const picked = [], rest = pool.slice();
+      while (picked.length < n && rest.length) {
+        const ws = rest.map((b) => Backlog.pickWeight(b));
+        let r = Math.random() * ws.reduce((x, w) => x + w, 0), i = 0;
+        while (i < ws.length - 1 && (r -= ws[i]) >= 0) i++;
+        picked.push(rest.splice(i, 1)[0]);
       }
-      return [`Picked ${Math.min(n, pool.length)} of ${pool.length}:`, ...pool.slice(0, n).map((b) => {
-        const flags = [b.priority && "starred", b.bought && "bought", b.length].filter(Boolean);
+      return [`Picked ${picked.length} of ${pool.length}:`, ...picked.map((b) => {
+        const passes = Backlog.livePasses(b).length;
+        const flags = [b.priority && "starred", b.bought && "bought", b.length, passes && `passed on ${passes}×, lower odds until ${Backlog.passesClearOn(b)}`].filter(Boolean);
         return `- [${b.category}] ${b.title}${b.author ? " by " + b.author : ""}${flags.length ? " (" + flags.join(", ") + ")" : ""}  (${b.id})`;
       })].join("\n");
     },

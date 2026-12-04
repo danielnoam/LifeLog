@@ -61,8 +61,8 @@ and the picked day's list under it (alone on a wide floor it shows the names
 in the days, and right-click it for Show big covers, the days' covers in place of
 the names); Pick for tonight, one title from your backlog you could
 start today, with Start and Another and chips for what it picks from (it
-draws from Pick's own bag, so nothing repeats before everything has had a
-turn); and Year so far, what you've finished this year against last year by
+draws as Pick does, so nothing repeats before everything has had a turn,
+and Another is a pass on the one it showed); and Year so far, what you've finished this year against last year by
 the same date, by category, with tasks done, spending and your best habit
 run, and Recap › to the year's Recap. A new Home starts with In progress, Coming up and Scratchpad;
 the rest, and any section added later, wait to be shown. On a computer you arrange it
@@ -256,11 +256,15 @@ to Beat times and, if it isn't bought, its price.
 
 ### Pick
 
-Pick lets something else decide. **Backlog** draws one title you could
-start today, narrowed by category, Starred, Bought and Short / Medium /
-Long, and never repeats until everything has had a turn. It flicks through
-covers onto the pick, or spins for it on a wheel; Start puts it in
-progress. **My list** is a wheel of your own options.
+Pick lets something else decide. It draws one title you could start
+today, narrowed by category, Starred, Bought and Short / Medium / Long, and
+never repeats until everything has had a turn. **Card** flicks through
+covers onto the pick; **Wheel** spins for it, each title's slice sized by
+its odds, and on a computer lists the odds beside the wheel, then shows
+the pick there. Start puts it in progress. Pass on a title (Again, or
+spinning again after the wheel landed on it) and it comes up less for a
+month: its slice gets thinner on the spot, and its card says so, with
+Reset.
 
 <table><tr>
 <td><img src="docs/screenshots/pick-desktop.webp" alt="Pick on a computer" width="620"></td>

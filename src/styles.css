@@ -2675,7 +2675,7 @@ a.game-times:hover .game-time-value { text-decoration: underline; }
 .game-reviews a { color: var(--accent); text-decoration: none; display: inline-block; padding: var(--space-4) 0; }
 .game-reviews a:hover { text-decoration: underline; }
 /* ---------- Pick sheet (0.296.0) ---------- */
-/* Title, the Backlog / My list switch and the close in one row; the switch
+/* Title, the Card / Wheel tabs and the close in one row; the tabs
    wraps under the title rather than squeezing it on a narrow phone. */
 .pick-head { gap: var(--space-8) var(--space-12); flex-wrap: wrap; }
 .pick-head h2 { flex: 1 1 auto; }
@@ -2696,7 +2696,40 @@ a.game-times:hover .game-time-value { text-decoration: underline; }
 /* Categories, then Starred and Bought, then length: each group a row of
    its own, since each asks a different question (0.296.1). */
 .pick-scope-break { flex-basis: 100%; height: 0; }
-.pick-scope-count { margin-inline-start: auto; font-size: var(--fs-xs); color: var(--text-dim); }
+.pick-scope-count { margin-inline-start: auto; font-size: var(--fs-xs); color: var(--text-dim); display: inline-flex; align-items: center; gap: var(--space-10); }
+.pick-count-passed { display: inline-flex; align-items: center; gap: var(--space-4); }
+.pick-count-passed svg, .pick-source .seg-btn svg { width: 13px; height: 13px; }
+.pick-source .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); }
+/* Under the title when you passed on it: how many times, when the odds are
+   back, and Reset. */
+.pick-passes { margin: 0 0 var(--space-8); font-size: var(--fs-xs); line-height: 1.5; color: var(--text-dim); }
+.pick-passes[hidden] { display: none; }
+.pick-passes > svg { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: var(--space-6); color: var(--warning); }
+.pick-passes-reset {
+  position: relative; margin-inline-start: var(--space-8); padding: 0; border: 0; background: none; font: inherit; font-weight: 600;
+  color: var(--accent); cursor: pointer;
+}
+.pick-passes-reset:hover { text-decoration: underline; }
+.pick-passes-reset::after { content: ""; position: absolute; inset: -12px -8px; }
+/* The wheel's slices in words: each title's chance, as a bar scaled to the
+   likeliest one, and the passes that thinned it. */
+.pick-odds[hidden] { display: none; }
+.pick-odds-list { list-style: none; margin: var(--space-8) 0 0; padding: 0; display: grid; gap: var(--space-6); }
+.pick-odds-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto 96px 36px; align-items: center; gap: var(--space-8);
+  font-size: var(--fs-sm); color: var(--text);
+}
+.pick-odds-row .dot { width: 8px; height: 8px; border-radius: 50%; }
+.pick-odds-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-odds-row.is-passed .pick-odds-title { color: var(--text-dim); }
+.pick-odds-passes { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-2xs); color: var(--text-dim); }
+.pick-odds-passes svg { width: 12px; height: 12px; color: var(--warning); }
+.pick-odds-bar { height: 6px; border-radius: var(--r-pill); background: var(--bg-elev-2); overflow: hidden; }
+.pick-odds-fill { display: block; height: 100%; border-radius: var(--r-pill); }
+.pick-odds-pct { font-size: var(--fs-xs); color: var(--text-dim); text-align: end; font-variant-numeric: tabular-nums; }
+.pick-odds .pick-odds-note { margin: var(--space-16) 0 0; font-size: var(--fs-xs); }
+/* While the wheel turns again, the last pick steps back. */
+.pick-card.is-waiting { opacity: .45; transition: opacity var(--dur-fast) var(--ease); }
 /* The pick: a portrait cover beside what's known about it, as a row of the
    backlog is drawn, rather than a 2:3 cover cropped to a banner. */
 .pick-card {
@@ -2750,7 +2783,6 @@ a.game-times:hover .game-time-value { text-decoration: underline; }
 .pick-actions .btn { display: inline-flex; align-items: center; gap: var(--space-6); }
 .pick-actions .btn svg { width: 15px; height: 15px; }
 .pick-actions .btn[hidden] { display: none; }
-#pickRevealBtn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 /* A phone puts the switch on a row of its own under the title and close,
    split evenly so each half is a full-size target. */
 @media (max-width: 720px) {
@@ -2785,8 +2817,26 @@ a.game-times:hover .game-time-value { text-decoration: underline; }
 .pick-modal-wide .pick-meta .bl-summary { font-size: var(--fs-md); line-height: 1.55; -webkit-line-clamp: unset; display: block; overflow: visible; }
 .pick-modal-wide > .pick-actions { grid-area: actions; margin-top: var(--space-20); }
 .pick-modal-wide > .pick-wheel .wheel-stage { max-width: 340px; margin-top: 0; }
-.pick-modal-wide.is-own { width: 520px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "stage" "actions"; grid-template-rows: auto auto auto; }
-.pick-modal-wide.is-own > .pick-wheel .wheel-stage { max-width: 380px; margin: 0 auto; }
+/* The Wheel tab on a computer: the scope across the top, the wheel on the
+   left, and beside it what's on the wheel, then the card it lands on
+   (Daniel, 2026-12-04: "the selected item in wheel can show up next to the
+   wheel"). The card is a block of its own here, cover beside details. */
+.pick-modal-wide.is-wheel {
+  grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto auto 1fr auto;
+  grid-template-areas: "head head" "scope scope" "stage side" "actions actions";
+}
+.pick-modal-wide.is-wheel > .pick-wheel .wheel-stage { max-width: 360px; }
+.pick-modal-wide > .pick-odds { grid-area: side; align-self: start; }
+.pick-modal-wide.is-wheel > .pick-card:not([hidden]) {
+  display: grid; grid-area: side; align-self: start; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-16);
+}
+.pick-modal-wide.is-wheel > .pick-card.is-empty { grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; }
+.pick-modal-wide.is-wheel .pick-art, .pick-modal-wide.is-wheel .pick-body { grid-area: auto; }
+.pick-modal-wide.is-wheel .pick-art { box-shadow: none; border-radius: var(--r-md); }
+.pick-modal-wide.is-wheel .pick-title { font-size: var(--fs-title); }
+.pick-modal-wide.is-wheel .pick-meta .bl-summary { font-size: var(--fs-sm); -webkit-line-clamp: 6; display: -webkit-box; overflow: hidden; }
+/* A phone puts the card under the wheel, a step apart. */
+.pick-modal.is-wheel:not(.pick-modal-wide) > .pick-card { margin-top: var(--space-16); padding-top: var(--space-16); border-top: 1px solid var(--border); }
 html.force-mobile .pick-head .btn-icon { order: 2; }
 html.force-mobile .pick-source { order: 3; flex: 1 0 100%; }
 html.force-mobile .pick-source .seg-btn { flex: 1; min-height: 40px; }
@@ -2835,18 +2885,6 @@ html.force-mobile .pick-title { font-size: var(--fs-xl); }
 .wheel-hub:active:not(:disabled) { transform: translate(-50%, -50%) scale(.98); }
 .wheel-hub:disabled { opacity: .5; cursor: default; }
 .wheel-hint { margin: 0 0 var(--space-12); font-size: var(--fs-sm); text-align: center; }
-.wheel-empty { margin: 14px 0 0; font-size: var(--fs-sm); text-align: center; }
-/* The answer you opened the modal for, so it gets a panel of its own rather
-   than a line of text under the wheel. */
-.wheel-result {
-  margin: 20px 0 0; padding: 12px 14px; text-align: center;
-  background: var(--bg-elev-2); border: 1px solid var(--border); border-radius: var(--r-lg);
-}
-.wheel-result[hidden] { display: none; }
-.wheel-result-eyebrow { display: block; font-size: var(--fs-2xs); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
-.wheel-result-text { display: block; margin-top: 4px; font-size: var(--fs-title); font-weight: 700; color: var(--text); }
-.wheel-edit { margin-top: 16px; }
-.wheel-edit[hidden] { display: none; }
 
 .modal-wide { width: 560px; }
 .modal h2 { margin: 0 0 16px; font-size: var(--fs-xl); }

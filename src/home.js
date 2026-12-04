@@ -1210,7 +1210,7 @@
       again.type = "button";
       again.appendChild(window.LifeLogIcons.labelled("dices", i18n.t("Another")));
       again.disabled = p.pool.filter((x) => !p.off.has(x.category)).length < 2;
-      again.onclick = () => { B.homePick(true); render(); };
+      again.onclick = () => { B.homePickAnother(); render(); };
       text.appendChild(acts);
       row.appendChild(text);
       card.appendChild(row);
