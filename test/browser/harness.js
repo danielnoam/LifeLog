@@ -33,21 +33,33 @@ const playwright = loadPlaywright();
 // December and early January the app offers the year's recap over whatever
 // is on screen (recap.js, maybeOfferRecap), which covers the page and turns
 // every other suite's clicks into timeouts. Every context marks this year
-// and last as seen before the app reads its settings, on every load, so a
-// suite that writes its own visual settings and reloads keeps the mark. The
-// mark is the string "harness" rather than true, so recap.js can take it off
-// again and test the offer itself (dropHarnessRecapMark).
+// and last as seen before the app reads its settings, on every load, and
+// keeps the mark through a suite's own write of the visual settings (an init
+// script of its own, or a setItem before a reload). The mark is the string
+// "harness" rather than true, so recap.js can turn it off and test the offer
+// itself (dropHarnessRecapMark).
 function markRecapSeen() {
-  try {
-    const KEY = "lifelog-visual-settings-v1";
-    const v = JSON.parse(localStorage.getItem(KEY) || "{}") || {};
-    const y = new Date().getFullYear();
+  const KEY = "lifelog-visual-settings-v1";
+  const y = new Date().getFullYear();
+  const withMark = (raw) => {
+    if (window.__noHarnessRecapMark) return raw;
+    let v;
+    try { v = JSON.parse(raw || "{}") || {}; } catch (e) { return raw; }
+    if (typeof v !== "object" || Array.isArray(v)) return raw;
     const seen = { ...(v.recapSeen || {}) };
     for (const year of [y, y - 1]) if (!seen[year]) seen[year] = "harness";
-    localStorage.setItem(KEY, JSON.stringify({ ...v, recapSeen: seen }));
+    return JSON.stringify({ ...v, recapSeen: seen });
+  };
+  try {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, val) {
+      return set.call(this, k, this === window.localStorage && k === KEY ? withMark(String(val)) : val);
+    };
+    localStorage.setItem(KEY, localStorage.getItem(KEY) || "{}");
   } catch (e) { /* storage blocked: nothing to mark */ }
 }
 function dropHarnessRecapMark() {
+  window.__noHarnessRecapMark = true;
   try {
     const KEY = "lifelog-visual-settings-v1";
     const v = JSON.parse(localStorage.getItem(KEY) || "null");
