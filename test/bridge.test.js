@@ -1370,6 +1370,15 @@ test("lifelog_backlog's starred, bought and price_alert stack like the Backlog's
   const alerts = await ok("lifelog_backlog", { price_alert: true });
   assert.match(alerts, /Tunic/);
   assert.doesNotMatch(alerts, /Hades|Dune|Celeste/);
+  const d3 = data();
+  d3.backlog.find((b) => b.title === "Hades").externalRating = "93 Metacritic";
+  d3.backlog.find((b) => b.title === "Dune").externalRating = "4.8 Hardcover";
+  d3.backlog.find((b) => b.title === "Celeste").reviews = { opencritic: { score: 88 } };
+  fs.writeFileSync(FILE, JSON.stringify(d3, null, 2));
+  const byReviews = await ok("lifelog_backlog", { sort: "reviews" });
+  assert.ok(byReviews.indexOf("Dune") < byReviews.indexOf("Hades") && byReviews.indexOf("Hades") < byReviews.indexOf("Celeste")
+    && byReviews.indexOf("Celeste") < byReviews.indexOf("Tunic"), byReviews);
+  assert.match(byReviews, /reviews 96\/100/);
 });
 
 test("Hardcover: the sync is shown by state without its token", async () => {

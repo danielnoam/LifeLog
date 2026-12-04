@@ -884,7 +884,7 @@ const TOOLS = [
       starred: S.bool("Only starred ones, on top of status (the Backlog's Show → Starred)"),
       bought: S.bool("true: only bought ones; false: only not bought (the Backlog's Show → Bought / Not bought). On top of status; a category with Bought switched off passes either way"),
       price_alert: S.bool("Only Steam games with a price alert set and not bought yet (the Backlog's Show → Price alert)"),
-      sort: S.str("starred (default: starred first, then by title) or length (shortest first, as the Backlog's Length sort; unknown last)", { enum: ["starred", "length"] }),
+      sort: S.str("starred (default: starred first, then by title), length (shortest first, as the Backlog's Length sort; unknown last) or reviews (best reviewed first, every source's score scaled to 0-100, as the Backlog's Reviews sort; unknown last)", { enum: ["starred", "length", "reviews"] }),
       length: S.str("Only this length, judged in each title's own unit (the Pick sheet's chips): short is up to 5 hrs, 250 pages, 13 episodes or 50 chapters; long is 25 hrs, 500 pages, 40 episodes or 200 chapters and up; unknown lengths drop out", { enum: ["short", "medium", "long"] }),
       limit: S.limit,
     },
@@ -897,6 +897,11 @@ const TOOLS = [
         if (!lx !== !ly) return lx ? -1 : 1;
         return (lx ? lx.unit - ly.unit || lx.n - ly.n : 0) || String(x.title).localeCompare(String(y.title));
       };
+      const byReviews = (x, y) => {
+        const rx = Backlog.reviewScore(x), ry = Backlog.reviewScore(y);
+        if ((rx == null) !== (ry == null)) return rx == null ? 1 : -1;
+        return (rx == null ? 0 : ry - rx) || String(x.title).localeCompare(String(y.title));
+      };
       const boughtOff = (name) => ((d.categories || []).find((c) => c.name === name) || {}).showBought === false;
       const rows = (d.backlog || []).filter((b) => (!q || lower(b.title + " " + (b.author || "") + " " + (b.notes || "")).includes(q))
         && (!a.category || lower(b.category) === lower(a.category))
@@ -907,11 +912,12 @@ const TOOLS = [
         && (status === "all" || (status === "open" ? !b.dropped : status === "starred" ? b.priority && !b.dropped
           : status === "started" ? b.startedAt : status === "bought" ? b.bought
           : status === "airing" ? (b.airing === "airing" || b.airing === "hiatus") && !b.dropped : b.dropped)))
-        .sort(a.sort === "length" ? byLength : (x, y) => (y.priority || 0) - (x.priority || 0) || String(x.title).localeCompare(String(y.title)));
+        .sort(a.sort === "length" ? byLength : a.sort === "reviews" ? byReviews : (x, y) => (y.priority || 0) - (x.priority || 0) || String(x.title).localeCompare(String(y.title)));
       const lim = limitOf(a, 40);
       return [head(rows.length, Math.min(lim, rows.length), status + " backlog items"), ...rows.slice(0, lim).map((b) => {
         const flags = [b.priority && "starred", b.startedAt && "started " + b.startedAt, b.progress && progressFlag(b), b.bought && "bought", b.dropped && "dropped",
-          b.releaseDate && "out " + b.releaseDate, b.airing && airingFlag(b), (a.sort === "length" || a.length) && b.length].filter(Boolean);
+          b.releaseDate && "out " + b.releaseDate, b.airing && airingFlag(b), (a.sort === "length" || a.length) && b.length,
+          a.sort === "reviews" && Backlog.reviewScore(b) != null && "reviews " + Backlog.reviewScore(b) + "/100"].filter(Boolean);
         return `- [${b.category}] ${b.title}${b.author ? " by " + b.author : ""}${flags.length ? " (" + flags.join(", ") + ")" : ""}${b.notes ? " — " + cut(b.notes, 100) : ""}  (${b.id})`;
       })].join("\n");
     },
