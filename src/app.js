@@ -113,6 +113,7 @@
       ["release", i18n.t("Release date")],
       ["price", i18n.t("Price, cheapest")],
       ["length", i18n.t("Length, shortest")],
+      ["reviews", i18n.t("Reviews, best")],
     ],
   };
   const SORT_VALUES = {

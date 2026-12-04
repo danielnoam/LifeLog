@@ -901,6 +901,13 @@
         if (!la) return byTitle();
         return la.unit - lb.unit || la.n - lb.n || byTitle();
       }
+      case "reviews": {
+        // Best reviewed first, and no score known last, as above.
+        const ra = reviewScore(a), rb = reviewScore(b);
+        if ((ra == null) !== (rb == null)) return ra == null ? 1 : -1;
+        if (ra == null) return byTitle();
+        return rb - ra || byTitle();
+      }
       default: return byTitle();
     }
   }
@@ -934,6 +941,29 @@
       const m = re.exec(s);
       if (m) return { unit, n: +m[1] };
     }
+    return null;
+  }
+
+  // An item's review score on one 0–100 scale, for the Reviews sort. Each
+  // source keeps its own ("84 Metacritic", "7.8 TMDB", "85% AniList",
+  // "4.2 Hardcover"; see media.js), so this scales by the source's name.
+  // The source's own score wins; a Steam game with none falls back to
+  // OpenCritic, then Metacritic's users (Augmented Steam, both out of 100).
+  const FIVE_STAR_SOURCES = /^(OL|Google Books|Hardcover)$/;
+  const TEN_POINT_SOURCES = /^(TMDB|Jikan)$/;
+  function reviewScore(b) {
+    const m = /^(\d+(?:\.\d+)?)\s*(%)?\s*(.*)$/.exec(String(b.externalRating || "").trim());
+    if (m && +m[1] > 0) {
+      const n = +m[1], site = m[3].trim();
+      const score = m[2] ? n
+        : FIVE_STAR_SOURCES.test(site) ? n * 20
+        : TEN_POINT_SOURCES.test(site) ? n * 10
+        : n <= 10 && !/Metacritic|IGDB/.test(site) ? n * 10
+        : n;
+      if (score <= 100) return Math.round(score * 10) / 10;
+    }
+    const r = b.reviews || {};
+    for (const site of ["opencritic", "metauser"]) if (r[site] && +r[site].score > 0) return +r[site].score;
     return null;
   }
 
@@ -3869,6 +3899,7 @@
     bandOf,
     compareBacklog,
     lengthKey,
+    reviewScore,
     // the pick's draw (test/backlog.test.js)
     drawPick, wheelContenders,
     // the Covers layout's bigger art (test/backlog.test.js), and the tile's
