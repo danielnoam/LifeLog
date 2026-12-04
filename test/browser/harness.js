@@ -28,7 +28,51 @@ function loadPlaywright() {
   process.exit(2);
 }
 
-const { chromium } = loadPlaywright();
+const playwright = loadPlaywright();
+
+// December and early January the app offers the year's recap over whatever
+// is on screen (recap.js, maybeOfferRecap), which covers the page and turns
+// every other suite's clicks into timeouts. Every context marks this year
+// and last as seen before the app reads its settings, on every load, so a
+// suite that writes its own visual settings and reloads keeps the mark. The
+// mark is the string "harness" rather than true, so recap.js can take it off
+// again and test the offer itself (dropHarnessRecapMark).
+function markRecapSeen() {
+  try {
+    const KEY = "lifelog-visual-settings-v1";
+    const v = JSON.parse(localStorage.getItem(KEY) || "{}") || {};
+    const y = new Date().getFullYear();
+    const seen = { ...(v.recapSeen || {}) };
+    for (const year of [y, y - 1]) if (!seen[year]) seen[year] = "harness";
+    localStorage.setItem(KEY, JSON.stringify({ ...v, recapSeen: seen }));
+  } catch (e) { /* storage blocked: nothing to mark */ }
+}
+function dropHarnessRecapMark() {
+  try {
+    const KEY = "lifelog-visual-settings-v1";
+    const v = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (!v || !v.recapSeen) return;
+    for (const y of Object.keys(v.recapSeen)) if (v.recapSeen[y] === "harness") delete v.recapSeen[y];
+    localStorage.setItem(KEY, JSON.stringify(v));
+  } catch (e) { /* nothing to drop */ }
+}
+const chromium = Object.create(playwright.chromium);
+chromium.launch = async (...args) => {
+  const browser = await playwright.chromium.launch(...args);
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const ctx = await newContext(...a);
+    await ctx.addInitScript(markRecapSeen);
+    return ctx;
+  };
+  browser.newPage = async (...a) => {
+    const ctx = await browser.newContext(...a);
+    const page = await ctx.newPage();
+    page.on("close", () => ctx.close().catch(() => {}));
+    return page;
+  };
+  return browser;
+};
 
 // run-all.js serves the app and passes the port down. A suite run on its own
 // falls back to the usual hand-started server.
@@ -76,4 +120,4 @@ const forgetCopy = (page) => page.evaluate(() => new Promise((resolve) => {
   };
 }));
 
-module.exports = { chromium, BASE, tally, seed, settled, forgetCopy };
+module.exports = { chromium, BASE, tally, seed, settled, forgetCopy, dropHarnessRecapMark };
