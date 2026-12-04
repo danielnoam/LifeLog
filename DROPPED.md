@@ -455,6 +455,10 @@ measure first and this comes back.
 
 ## Weighting the random pick
 
+(Partly back since the 2026-12 Pick rework: a title you pass on is weighted
+down for a month, but only inside the round, so everything in scope still
+comes up before anything repeats. Weighting by star is still out.)
+
 A star currently either filters everything else out ("Favorites only") or
 counts for nothing — nothing in between, so the draw can't lean towards what
 you want without cutting the pool.
@@ -463,6 +467,13 @@ Weighting would trade away the thing the pick actually gives you: it draws
 from a bag, so nothing repeats until everything in scope has had a turn.
 Making some titles likelier means some come up rarely or never, which is the
 behaviour the bag was built to avoid.
+
+## My list on the Pick wheel
+
+The wheel of options you typed yourself (Pick's second source, 0.296.0).
+Removed in the 2026-12 Pick rework, Daniel: no need for it; the Wheel
+became a tab for the backlog draw instead. The options were kept only on
+each device, so they went with it.
 
 ## "What fits in an evening"
 

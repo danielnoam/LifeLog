@@ -36,7 +36,7 @@ const SEED = {
     sessionStorage.setItem("seeded", "1");
     localStorage.setItem("lifelog-ui-v1", JSON.stringify({ view: "backlog", backlogMode: "entries" }));
     localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
-    localStorage.setItem("lifelog-visual-settings-v1", JSON.stringify({ outTodaySheet: "hide" }));
+    localStorage.setItem("lifelog-visual-settings-v1", JSON.stringify({ outTodaySheet: "hide", recapSeen: { [new Date().getFullYear()]: true, [new Date().getFullYear() - 1]: true } }));
   }, SEED);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push("pageerror: " + e.message));
@@ -291,7 +291,7 @@ const SEED = {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
     localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
-    localStorage.setItem("lifelog-visual-settings-v1", JSON.stringify({ outTodaySheet: "hide" }));
+    localStorage.setItem("lifelog-visual-settings-v1", JSON.stringify({ outTodaySheet: "hide", recapSeen: { [new Date().getFullYear()]: true, [new Date().getFullYear() - 1]: true } }));
   }, SEED);
   const pp = await phone.newPage();
   pp.on("pageerror", (e) => errs.push("phone pageerror: " + e.message));

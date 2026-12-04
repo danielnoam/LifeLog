@@ -1,6 +1,5 @@
-// The Backlog's Pick sheet (0.296.0): one button for both ways of letting
-// something else decide. Backlog draws from the list as a shuffle or on the
-// wheel, My list is the wheel of your own options.
+// The Backlog's Pick sheet (0.296.0, reworked 2026-12): Card and Wheel
+// tabs, and a title you pass on comes up less (pickPasses on the item).
 const { chromium, BASE } = require("./harness");
 let pass = 0, fail = 0;
 const check = (n, ok, extra) => { ok ? pass++ : fail++; console.log((ok ? "  ok   - " : "  FAIL - ") + n + (ok || extra === undefined ? "" : "  [" + JSON.stringify(extra) + "]")); };
@@ -22,6 +21,7 @@ const SEED = {
 };
 
 const title = (page) => page.evaluate(() => document.querySelector("#pickModalTitle").firstChild.textContent.trim());
+const countText = (page) => page.evaluate(() => (document.querySelector("#pickCount").firstChild || {}).textContent || "");
 const chip = (page, text) => page.click(`#pickCats .pick-cat:has-text("${text}")`);
 
 (async () => {
@@ -44,51 +44,75 @@ const chip = (page, text) => page.click(`#pickCats .pick-cat:has-text("${text}")
     && !(await page.$('.dsc-bar-right .btn:has-text("Spin")')));
   await page.click(".pick-open-btn"); await page.waitForTimeout(300);
   check("opens on Backlog with a pick on the card", await page.isVisible("#pickCard") && !!(await title(page)));
-  check("dropped titles aren't in the draw", (await page.textContent("#pickCount")).trim() === "4 titles");
+  check("dropped titles aren't in the draw", (await countText(page)) === "4 titles");
 
   const seen = new Set();
   for (let i = 0; i < 4; i++) { seen.add(await title(page)); await page.click("#pickRerollBtn"); await page.waitForTimeout(50); }
   check("Again goes through everything before repeating", seen.size === 4, [...seen]);
 
   await chip(page, "Starred"); await page.waitForTimeout(100);
-  check("Starred narrows the draw", (await page.textContent("#pickCount")).trim() === "2 titles");
+  check("Starred narrows the draw", (await countText(page)) === "2 titles");
   await chip(page, "Starred");
   await chip(page, "Bought"); await page.waitForTimeout(100);
-  check("Bought lets through a category without Bought", (await page.textContent("#pickCount")).trim() === "2 titles");
+  check("Bought lets through a category without Bought", (await countText(page)) === "2 titles");
   await chip(page, "Bought");
   await chip(page, "Short"); await page.waitForTimeout(100);
-  check("Short keeps only the short ones", (await page.textContent("#pickCount")).trim() === "1 title");
+  check("Short keeps only the short ones", (await countText(page)) === "1 title");
   await chip(page, "Long"); await page.waitForTimeout(100);
-  check("length chips stack as either, unknown lengths out", (await page.textContent("#pickCount")).trim() === "2 titles");
+  check("length chips stack as either, unknown lengths out", (await countText(page)) === "2 titles");
   await chip(page, "Short"); await chip(page, "Long");
   await chip(page, "Games"); await chip(page, "Chores"); await page.waitForTimeout(100);
   check("no category on says so", (await page.textContent("#pickModalTitle")).includes("Nothing to pick from") && await page.isDisabled("#pickOpenBtn"));
   await chip(page, "Games"); await page.waitForTimeout(100);
 
-  await page.click("#pickRevealBtn"); await page.waitForTimeout(300);
-  check("Wheel puts the titles on a wheel in the same sheet", await page.isVisible("#wheelCanvas") && await page.isHidden("#pickCard"));
-  await page.click("#wheelSpinBtn"); await page.waitForTimeout(500);
-  check("where it lands becomes the card", await page.isVisible("#pickCard") && await page.isHidden("#pickWheel") && !!(await title(page)));
+  const cached = (id) => page.evaluate(async (id) => (await window.LifeLogStorage.cachedCopy()).backlog.find((x) => x.id === id), id);
+  const IDS = { "Starred Bought": "g1", "Starred Only": "g2", "Plain Game": "g3", "Plain Chore": "c1" };
+  const shownId = async () => IDS[await title(page)];
+  // The four Agains above were passes on the four titles they showed.
+  const passedId = await shownId();
+  const before = ((await cached(passedId)).pickPasses || []).length;
+  await page.click("#pickRerollBtn"); await page.waitForTimeout(400);
+  const passed = await cached(passedId);
+  check("Again is a pass on the title that was showing", (passed.pickPasses || []).length === before + 1, [before, passed]);
+  check("the count says how many in scope were passed on", /3 passed on/.test(await page.textContent("#pickCount")), await page.textContent("#pickCount"));
+  for (let i = 0; i < 6 && (await shownId()) !== passedId; i++) {
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await page.click(".pick-open-btn"); await page.waitForTimeout(300);
+  }
+  check("the card says it was passed on, with Reset", (await shownId()) === passedId && await page.isVisible("#pickPasses")
+    && /Passed on \d+ time/.test(await page.textContent("#pickPasses")));
+  await page.click(".pick-passes-reset"); await page.waitForTimeout(300);
+  check("Reset clears the passes", !(await cached(passedId)).pickPasses && await page.isHidden("#pickPasses"));
 
-  const picked = await title(page);
+  await page.click('.pick-source [data-pick="wheel"]'); await page.waitForTimeout(300);
+  check("the Wheel tab puts the titles on a wheel", await page.isVisible("#wheelCanvas") && await page.isHidden("#pickCard") && await page.isHidden("#pickRerollBtn"));
+  check("no odds list on a phone", await page.isHidden("#pickOdds"));
+  await page.click("#wheelSpinBtn"); await page.waitForTimeout(500);
+  check("where it lands shows under the wheel, which stays up", await page.isVisible("#pickCard") && await page.isVisible("#pickWheel") && !!(await title(page)));
+  const landed = await shownId();
+  const weightOf = (id) => page.evaluate((id) => window.LifeLogWheel.segments().find((s) => s.data.id === id).weight, id);
+  const weightBefore = await weightOf(landed);
+  await page.click("#wheelSpinBtn"); await page.waitForTimeout(500);
+  const weightAfter = await weightOf(landed);
+  check("Again on the hub passes on where it landed and thins its slice", weightAfter < weightBefore && ((await cached(landed)).pickPasses || []).length >= 1, [weightBefore, weightAfter]);
+
+  const picked = await shownId();
   await page.click("#pickStartBtn"); await page.waitForTimeout(400);
-  const started = await page.evaluate(async (t) => (await window.LifeLogStorage.cachedCopy()).backlog.find((x) => x.title === t).startedAt, picked);
-  check("Start moves the pick to In progress", await page.isHidden("#pickModal") && /^\d{4}-\d{2}-\d{2}$/.test(started || ""), started);
+  const started = await cached(picked);
+  check("Start moves the pick to In progress and clears its passes", await page.isHidden("#pickModal") && /^\d{4}-\d{2}-\d{2}$/.test(started.startedAt || "") && !started.pickPasses, started);
 
   await page.click(".pick-open-btn"); await page.waitForTimeout(300);
-  check("the wheel reveal is remembered", await page.isVisible("#wheelCanvas"));
-  await page.click('.pick-source [data-pick="own"]'); await page.waitForTimeout(300);
-  check("My list hides the backlog's scope and buttons", await page.isHidden("#pickScope") && await page.isHidden("#pickOpenBtn") && await page.isVisible("#wheelEdit"));
-  await page.fill("#wheelOptions", "Pizza\nRamen\nTacos");
-  await page.click("#wheelApplyBtn"); await page.waitForTimeout(200);
-  await page.click("#wheelSpinBtn"); await page.waitForTimeout(300);
-  const landed = (await page.textContent("#wheelResultText")).trim();
-  check("My list spins your own options", ["Pizza", "Ramen", "Tacos"].includes(landed), landed);
-  check("and offers Remove & spin", await page.isVisible("#wheelRemoveBtn"));
+  check("the Wheel tab is remembered", await page.isVisible("#wheelCanvas"));
+  check("My list is gone", !(await page.$('.pick-source [data-pick="own"]')) && !(await page.$("#wheelEdit")));
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 
-  await page.click(".pick-open-btn"); await page.waitForTimeout(300);
-  check("My list is remembered, options kept", await page.isVisible("#wheelCanvas") && await page.isHidden("#pickScope") && await page.isHidden("#wheelEdit"));
+  // A computer: the odds beside the wheel, then the card in their place.
+  await page.setViewportSize({ width: 1280, height: 860 }); await page.waitForTimeout(300);
+  await page.click(".pick-open-btn"); await page.waitForTimeout(400);
+  check("a computer lists the odds beside the wheel", await page.isVisible("#pickOdds") && (await page.$$(".pick-odds-row")).length >= 2);
+  await page.click("#wheelSpinBtn"); await page.waitForTimeout(500);
+  const wb = await page.locator(".wheel-stage").boundingBox(), cb = await page.locator("#pickModalTitle").boundingBox();
+  check("and the pick lands beside the wheel", await page.isHidden("#pickOdds") && cb.x > wb.x + wb.width && cb.y < wb.y + wb.height, [wb, cb]);
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 
   check("no console errors", errs.length === 0, errs);
