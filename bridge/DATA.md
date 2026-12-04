@@ -91,6 +91,11 @@ Things to play, read, watch or do next.
   a phone). Only meaningful with a `mediaSource` of `steam`.
 - `dropped`: true when given up on. Kept, but out of the way.
 - `startedAt`: `YYYY-MM-DD` when started (it shows as in progress).
+- `pickPasses`: optional, when you passed on it in Pick (Again on the card,
+  spinning again after the wheel landed on it, Home's Another), as
+  timestamps, the last 9. Each pass lowers its odds in later picks and
+  fades out over 30 days: its weight is 1 / (1 + p), where each pass adds 1
+  on the day and nothing 30 days later. Starting it clears them.
 - `progress`: episodes watched (chapters read for a manga), a whole number
   above 0, shown on an item in progress where its category's
   `showProgress` is on. `progressAt`: an ISO time, when the count last

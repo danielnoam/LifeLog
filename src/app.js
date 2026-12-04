@@ -6795,7 +6795,7 @@
     backlogPriceOf: Sync.backlogPriceOf, priceEpoch: Sync.priceEpoch,
     backfillUpdatedAt, MONTHS_SHORT, DEFAULT_SETTINGS, DEFAULT_VISUAL, closeSheetMenus,
   });
-  Wheel.init({ $, toast, prefersReducedMotion });
+  Wheel.init({ $, prefersReducedMotion });
   Finance.init({
     state, $, el, uid, groupBy, countBy, toast, persist, render, renderLazySections,
     buildYearFilter, buildCatFilter, buildProjectFilter, monthCardHeader, emptyState,

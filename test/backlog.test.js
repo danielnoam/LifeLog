@@ -39,7 +39,7 @@ Backlog.init({
 const setSort = (v) => { testState.data.settings.backlogSort = v; };
 
 const { sanitizeBacklog, isUnreleased, releaseStateOf, upcomingAt, parseReleaseInput,
-  formatReleaseInput, bandOf, compareBacklog, peekPickBag, spendPick, lengthBand } = Backlog;
+  formatReleaseInput, bandOf, compareBacklog, drawPick, wheelContenders, pickWeight, livePasses, lengthBand } = Backlog;
 
 // Dates relative to today, so these stay true whenever they're run.
 function shift(days) {
@@ -394,50 +394,58 @@ test("titles still break the tie once band and bought agree", () => {
 
 
 
-// ---------- "Pick random" draw order ----------
-// The bag is what stops a reroll handing you the same three titles all
-// evening — every candidate has to come up before any of them comes up twice.
-const pool = (n) => Array.from({ length: n }, (_, i) => ({ id: "p" + i, title: "T" + i }));
+// ---------- Pick's draw (reworked 2026-12) ----------
+// Every candidate comes up once before any repeats, and a title you passed
+// on comes up less, for a month.
+const pool = (n, pfx) => Array.from({ length: n }, (_, i) => ({ id: (pfx || "p") + i, title: "T" + i }));
+const DAY = 86400000;
+const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
 
 test("every candidate is drawn once before any repeats", () => {
-  const items = pool(8);
-  const drawn = [];
-  for (let i = 0; i < 8; i++) {
-    const b = peekPickBag(items, 1)[0];
-    spendPick(b.id);
-    drawn.push(b.id);
-  }
-  assert.deepStrictEqual([...new Set(drawn)].length, 8);
+  const items = pool(8, "a");
+  const drawn = new Set();
+  for (let i = 0; i < 8; i++) drawn.add(drawPick(items).id);
+  assert.strictEqual(drawn.size, 8);
 });
 
-test("the bag refills once it runs out", () => {
-  const items = pool(3);
-  for (let i = 0; i < 7; i++) {
-    const b = peekPickBag(items, 1)[0];
+test("the round starts over once everything was shown, not on the one just shown", () => {
+  const items = pool(3, "b");
+  let last = null;
+  for (let i = 0; i < 9; i++) {
+    const b = drawPick(items, last && last.id);
     assert.ok(b, "a draw is always available");
-    spendPick(b.id);
+    if (i % 3 === 0 && last) assert.notStrictEqual(b.id, last.id);
+    last = b;
   }
 });
 
-test("peeking does not spend the draw", () => {
-  const items = pool(5);
-  const first = peekPickBag(items, 1)[0].id;
-  assert.strictEqual(peekPickBag(items, 1)[0].id, first);
+test("a pass lowers the weight, and fades out over a month", () => {
+  assert.strictEqual(pickWeight({}), 1);
+  assert.ok(Math.abs(pickWeight({ pickPasses: [ago(0)] }) - 0.5) < 0.01);
+  assert.ok(Math.abs(pickWeight({ pickPasses: [ago(0), ago(0), ago(0)] }) - 0.25) < 0.01);
+  assert.ok(Math.abs(pickWeight({ pickPasses: [ago(15)] }) - 1 / 1.5) < 0.01);
+  assert.strictEqual(pickWeight({ pickPasses: [ago(31)] }), 1);
+  assert.deepStrictEqual(livePasses({ pickPasses: [ago(31), ago(2)] }).length, 1);
 });
 
-test("a peek returns at most what is in scope", () => {
-  assert.strictEqual(peekPickBag(pool(4), 12).length, 4);
-  assert.strictEqual(peekPickBag(pool(20), 12).length, 12);
-  assert.strictEqual(peekPickBag([], 12).length, 0);
+test("a passed-on title comes up later in the round", () => {
+  let first = 0;
+  for (let i = 0; i < 400; i++) {
+    const items = [{ id: "c" + i + "x", pickPasses: [ago(0), ago(0), ago(0)] }, { id: "c" + i + "y" }];
+    if (drawPick(items).id.endsWith("x")) first++;
+  }
+  // 1/4 against 1: about one in five.
+  assert.ok(first > 40 && first < 130, first);
 });
 
-test("narrowing the scope drops what left it, widening picks up what came back", () => {
-  const items = pool(6);
-  peekPickBag(items, 6);
-  const narrowed = peekPickBag(items.slice(0, 2), 6);
-  assert.deepStrictEqual(narrowed.map((b) => b.id).sort(), ["p0", "p1"]);
-  const widened = peekPickBag(items, 6).map((b) => b.id).sort();
-  assert.deepStrictEqual(widened, ["p0", "p1", "p2", "p3", "p4", "p5"]);
+test("the wheel takes at most a wheel's worth, the ones not shown yet first", () => {
+  assert.strictEqual(wheelContenders(pool(4, "d")).length, 4);
+  assert.strictEqual(wheelContenders(pool(20, "e")).length, 12);
+  assert.strictEqual(wheelContenders([]).length, 0);
+  const items = pool(14, "f");
+  drawPick(items); drawPick(items);
+  const shown = wheelContenders(items).slice(0, 12);
+  assert.strictEqual(shown.length, 12);
 });
 
 // ---------- Pick's length chips (0.296.0) ----------

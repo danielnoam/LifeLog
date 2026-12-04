@@ -274,6 +274,7 @@
     if (!b) return;
     b.startedAt = localDay();
     delete b.dropped; // starting it is un-dropping it
+    delete b.pickPasses; // the passes were about not starting it
     render();
     await persist();
     if (window.LifeLogSync) window.LifeLogSync.aniListChanged(b);
@@ -1143,13 +1144,13 @@
   }
 
   // ---------- backlog view ----------
-  // ---------- Pick (0.296.0) ----------
-  // One button and one sheet for both ways of letting something else decide
-  // (they were Pick random and Spin, two buttons and two sheets that opened
-  // on top of each other). Backlog draws from the list; My list is the wheel
-  // of options you type yourself.
+  // ---------- Pick (0.296.0, reworked 2026-12) ----------
+  // The Backlog's one "let something else decide" sheet, in two tabs: Card
+  // (a shuffle of covers settling on the pick) and Wheel (the titles as
+  // slices, sized by their odds). My list, the wheel of options you typed
+  // yourself, is gone (Daniel, 2026-12-04).
   //
-  // Pool the backlog draw rolls on — set once when opened, from whatever's
+  // Pool the draw rolls on — set once when opened, from whatever's
   // currently eligible (scoped to the active category/search filters, same
   // as the view itself). The scope chips narrow it further without
   // reopening: pickCats is the set of categories still switched on, and
@@ -1167,104 +1168,119 @@
   let pickCurrent = null;   // the title on the card
   let pickToken = 0;        // bumped to drop a shuffle still running
 
-  // Which source and which reveal you used last, on this device.
+  // Which tab you used last, on this device. An older save's reveal of
+  // "wheel" reads as the Wheel tab.
   const PICK_PREFS_KEY = "lifelog-pick-prefs-v1";
   let pickPrefs = null;
   function loadPickPrefs() {
     if (pickPrefs) return pickPrefs;
-    pickPrefs = { source: "backlog", reveal: "shuffle" };
+    pickPrefs = { tab: "card" };
     try {
       const raw = JSON.parse(localStorage.getItem(PICK_PREFS_KEY));
-      if (raw && raw.source === "own") pickPrefs.source = "own";
-      if (raw && raw.reveal === "wheel") pickPrefs.reveal = "wheel";
+      if (raw && (raw.tab === "wheel" || (!raw.tab && raw.reveal === "wheel"))) pickPrefs.tab = "wheel";
     } catch (e) {}
     return pickPrefs;
   }
   function savePickPrefs() {
     try { localStorage.setItem(PICK_PREFS_KEY, JSON.stringify(pickPrefs)); } catch (e) {}
   }
+  const onWheelTab = () => loadPickPrefs().tab === "wheel";
   // Wide and in two columns on a computer, stacked on a phone — the same
   // test as isMobileLayout in app.js.
-  function pickLayout() {
+  function pickIsPhone() {
     const root = document.documentElement;
-    const phone = root.classList.contains("force-mobile")
+    return root.classList.contains("force-mobile")
       || (!root.classList.contains("force-pc") && window.innerWidth <= 720);
-    $("#pickModal .pick-modal").classList.toggle("pick-modal-wide", !phone);
+  }
+  function pickLayout() {
+    $("#pickModal .pick-modal").classList.toggle("pick-modal-wide", !pickIsPhone());
   }
   const reducedMotion = () =>
     !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-  // Draws come out of a bag rather than off a fresh coin flip each time:
-  // independent draws on a 40-title backlog will happily hand you the same
-  // three titles all evening while most of the list never shows up at all.
-  // The bag holds every candidate id in draw order and is popped from the
-  // front, so nothing repeats until everything has had its turn.
-  //
-  // pickHistory is that memory outliving the modal (device-local, not part
-  // of the synced data — which of your own titles you shrugged at last night
-  // is not worth a sync). It only ever reorders the bag: everything you
-  // haven't seen recently is drawn first, then the rest oldest-first. A pick
-  // is never excluded outright, so a short list still works.
-  const PICK_HISTORY_KEY = "lifelog-pick-history-v1";
-  const PICK_HISTORY_MAX = 60;
-  let pickBag = [];
-  let pickHistory = null;
-
-  function loadPickHistory() {
-    if (pickHistory) return pickHistory;
-    try {
-      const raw = JSON.parse(localStorage.getItem(PICK_HISTORY_KEY));
-      pickHistory = Array.isArray(raw) ? raw.map(String) : [];
-    } catch (e) { pickHistory = []; }
-    return pickHistory;
+  // ---- Passes: what you shrugged at comes up less (2026-12) ----
+  // Again on the card, spinning again after the wheel landed, and Home's
+  // Another each pass on the title that was showing. Every pass lowers its
+  // weight in later draws, and fades out on its own over PASS_FADE_DAYS,
+  // so nothing is buried for good: a title's weight is 1 / (1 + p), where
+  // p adds up its passes, each counting 1 on the day and 0 a month later.
+  // Starting a title clears them. They're on the item, so they sync, and
+  // the bridge's lifelog_pick draws with the same odds.
+  const PASS_FADE_DAYS = 30;
+  const PASS_MAX = 9; // the weight's floor: 1 / 10
+  const DAY_MS = 86400000;
+  function livePasses(b, now) {
+    const t = now == null ? Date.now() : now;
+    return (Array.isArray(b && b.pickPasses) ? b.pickPasses : [])
+      .filter((s) => { const at = Date.parse(s); return at && t - at < PASS_FADE_DAYS * DAY_MS; });
   }
-  function notePicked(id) {
-    const hist = loadPickHistory().filter((x) => x !== id);
-    hist.unshift(id);
-    pickHistory = hist.slice(0, PICK_HISTORY_MAX);
-    try { localStorage.setItem(PICK_HISTORY_KEY, JSON.stringify(pickHistory)); } catch (e) {}
+  // How many passes still count, faded: 0 for none, up to PASS_MAX.
+  function passLoad(b, now) {
+    const t = now == null ? Date.now() : now;
+    return livePasses(b, t).reduce((sum, s) => sum + Math.min(1, Math.max(0, 1 - (t - Date.parse(s)) / (PASS_FADE_DAYS * DAY_MS))), 0);
   }
+  function pickWeight(b, now) { return 1 / (1 + passLoad(b, now)); }
+  // The day the last pass stops counting, so the odds are back to full.
+  function passesClearOn(b) {
+    const live = livePasses(b);
+    if (!live.length) return null;
+    const last = Math.max(...live.map((s) => Date.parse(s)));
+    return localDay(new Date(last + PASS_FADE_DAYS * DAY_MS));
+  }
+  async function notePass(id) {
+    const b = state.data.backlog.find((x) => x.id === id);
+    if (!b) return;
+    b.pickPasses = livePasses(b).concat(new Date().toISOString()).slice(-PASS_MAX);
+    await persist();
+  }
+  async function clearPasses(id) {
+    const b = state.data.backlog.find((x) => x.id === id);
+    if (!b || !b.pickPasses) return;
+    delete b.pickPasses;
+    await persist();
+  }
+  // The live copy of a pooled item, so a pass made a moment ago (or synced
+  // in) is what the odds read.
+  const livePick = (b) => ((state && state.data && state.data.backlog) || []).find((x) => x.id === b.id) || b;
 
-  // Bag order: shuffled, then sorted so anything in the history sinks to the
-  // back, most-recently-picked last. Sort is stable, so the shuffle survives
-  // as the tie-break inside each group.
-  function orderForBag(ids) {
-    const hist = loadPickHistory();
-    const seen = new Map(hist.map((id, i) => [id, hist.length - i])); // 1 = oldest seen
-    const out = ids.slice();
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
+  // A weighted draw without putting back: what comes out is in draw order,
+  // so the front of the list is what the odds favour.
+  function weightedSample(items, n, now) {
+    const rest = items.slice(), out = [];
+    while (out.length < n && rest.length) {
+      const ws = rest.map((b) => pickWeight(livePick(b), now));
+      let r = Math.random() * ws.reduce((a, w) => a + w, 0), i = 0;
+      while (i < ws.length - 1 && (r -= ws[i]) >= 0) i++;
+      out.push(rest.splice(i, 1)[0]);
     }
-    return out.sort((a, b) => (seen.get(a) || 0) - (seen.get(b) || 0));
+    return out;
   }
 
-  // The next n candidates in bag order, without spending them — what the
-  // wheel puts on its slices, and where a single reroll takes its draw from.
-  // Anything that left the scope strip drops out on the way past and anything
-  // that came back joins in, so a chip toggled off and on again doesn't have
-  // to wait out the rest of the bag.
-  function peekPickBag(pool, n) {
-    const byId = new Map(pool.map((b) => [b.id, b]));
-    const kept = pickBag.filter((id) => byId.has(id));
-    const keptIds = new Set(kept);
-    const missing = pool.filter((b) => !keptIds.has(b.id)).map((b) => b.id);
-    if (!kept.length) pickBag = orderForBag(missing);
-    else if (missing.length) pickBag = orderForBag(kept.concat(missing));
-    else pickBag = kept;
-    return pickBag.slice(0, n).map((id) => byId.get(id));
+  // Everything gets its turn before anything repeats, while the app is
+  // open: pickShown holds what a draw has already handed you, and only
+  // once the whole scope has been shown does it start over. The weights
+  // decide the order inside that, so a title you keep passing on comes up
+  // later in the round rather than never.
+  const pickShown = new Set();
+  function drawPick(pool, avoidId) {
+    if (!pool.length) return null;
+    let fresh = pool.filter((b) => !pickShown.has(b.id));
+    if (!fresh.length) {
+      pool.forEach((b) => pickShown.delete(b.id));
+      fresh = pool.length > 1 && avoidId ? pool.filter((b) => b.id !== avoidId) : pool.slice();
+    }
+    const b = weightedSample(fresh, 1)[0];
+    pickShown.add(b.id);
+    return b;
   }
-
-  function drawPick(pool) {
-    const next = peekPickBag(pool, 1)[0];
-    if (!next) return null;
-    spendPick(next.id);
-    return next;
-  }
-
-  function spendPick(id) {
-    pickBag = pickBag.filter((x) => x !== id);
-    notePicked(id);
+  // What the wheel puts on its slices: a weighted draw of up to a wheel's
+  // worth, the titles not shown yet first.
+  const WHEEL_MAX = 12; // wheel.js's MAX_SEGMENTS
+  function wheelContenders(pool) {
+    const fresh = pool.filter((b) => !pickShown.has(b.id));
+    const seen = pool.filter((b) => pickShown.has(b.id));
+    const out = weightedSample(fresh, WHEEL_MAX);
+    return out.concat(weightedSample(seen, WHEEL_MAX - out.length));
   }
 
   // Nothing you can't start yet — the pick's half of releaseStateOf.
@@ -1284,14 +1300,15 @@
 
   // Lives in the mode bar's right-hand slot rather than a row of its own —
   // one strip above the list instead of two, which matters most on a phone.
-  // Always offered: My list has nothing to do with what the backlog holds.
   function makePickGroup(items) {
     const right = el("div", "dsc-bar-right");
     const btn = el("button", "btn btn-sm pick-open-btn");
     btn.appendChild(window.LifeLogIcons.labelled("dices", i18n.t("Pick")));
     btn.type = "button";
-    btn.title = i18n.t("Pick something for me — from the backlog or your own list");
-    btn.onclick = () => openPickModal(eligibleForPick(items));
+    btn.title = i18n.t("Pick something from the backlog for me");
+    const pool = eligibleForPick(items);
+    btn.disabled = !pool.length;
+    btn.onclick = () => openPickModal(pool);
     right.appendChild(btn);
     // Last, so the sort sits at the far right as it does in every other view.
     right.appendChild(sortSelect("backlog", backlogSort(), async (value) => {
@@ -1314,8 +1331,8 @@
     pickCurrent = null;
     pickLayout();
     $("#pickModal").hidden = false;
-    // Nothing to draw from lands on My list rather than on an empty card.
-    setPickSource(pool.length ? loadPickPrefs().source : "own", false);
+    renderPickScope();
+    setPickTab(loadPickPrefs().tab, false);
   }
   function closePickModal() {
     pickToken++;
@@ -1323,44 +1340,22 @@
     $("#pickModal").hidden = true;
   }
 
-  function setPickSource(src, remember) {
-    if (remember !== false) { loadPickPrefs().source = src; savePickPrefs(); }
-    const own = src === "own";
-    $("#pickModal .pick-modal").classList.toggle("is-own", own);
+  function setPickTab(tab, remember) {
+    if (remember !== false) { loadPickPrefs().tab = tab; savePickPrefs(); }
+    const wheel = tab === "wheel";
+    $("#pickModal .pick-modal").classList.toggle("is-wheel", wheel);
     $("#pickModal").querySelectorAll(".pick-source .seg-btn").forEach((b) => {
-      const on = b.dataset.pick === src;
+      const on = b.dataset.pick === tab;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", String(on));
     });
-    for (const id of ["#pickScope", "#pickRerollBtn", "#pickRevealBtn", "#pickStartBtn", "#pickOpenBtn"]) $(id).hidden = own;
+    // The wheel has its own Again in the hub.
+    $("#pickRerollBtn").hidden = wheel;
     pickToken++;
-    if (own) {
-      $("#pickCard").hidden = true;
-      Wheel.mount({ custom: true, hint: i18n.t("Your own options — spin to let it decide.") });
-      return;
-    }
-    Wheel.unmount();
-    renderPickScope();
-    syncRevealBtn();
-    rerollPick({ spin: false });
-  }
-
-  function syncRevealBtn() {
-    const wheel = loadPickPrefs().reveal === "wheel";
-    const btn = $("#pickRevealBtn");
-    btn.classList.toggle("active", wheel);
-    btn.setAttribute("aria-pressed", String(wheel));
-  }
-
-  function toggleReveal() {
-    const p = loadPickPrefs();
-    p.reveal = p.reveal === "wheel" ? "shuffle" : "wheel";
-    savePickPrefs();
-    syncRevealBtn();
-    // Back to the card keeps the title you had rather than drawing another.
-    if (p.reveal === "shuffle" && pickCurrent && pickCandidates().includes(pickCurrent)) {
-      pickToken++;
+    // Switching tabs keeps the title you had on the card.
+    if (!wheel && pickCurrent && pickCandidates().includes(pickCurrent)) {
       Wheel.unmount();
+      $("#pickOdds").hidden = true;
       showPick(pickCurrent);
       return;
     }
@@ -1419,12 +1414,27 @@
     }
   }
 
+  // The count beside the chips, and how many of those you've passed on.
+  function renderPickCount(pool) {
+    const box = $("#pickCount");
+    box.textContent = "";
+    if (!pool.length) return;
+    box.appendChild(document.createTextNode(i18n.tn(pool.length, "{n} title", "{n} titles")));
+    const passed = pool.filter((b) => livePasses(livePick(b)).length).length;
+    if (passed) {
+      const p = box.appendChild(el("span", "pick-count-passed"));
+      p.appendChild(window.LifeLogIcons.labelled("trending-down", i18n.tn(passed, "{n} passed on", "{n} passed on")));
+      p.title = i18n.t("Titles you passed on come up less for a month");
+    }
+  }
+
   // Every category switched off, or Starred / Bought with nothing left in
   // scope that answers to it — say so in the card, rather than leaving the
   // last draw on screen where it reads as a fresh one. With no category on
   // at all that's the thing to fix first.
   function showEmptyPick() {
     pickCurrent = null;
+    $("#pickOdds").hidden = true;
     $("#pickCard").hidden = false;
     $("#pickCard").classList.add("is-empty");
     $("#pickModalTitle").textContent = i18n.t("Nothing to pick from");
@@ -1440,56 +1450,110 @@
     $("#pickCover").hidden = true;
     $("#pickCoverImg").src = "";
     $("#pickLinks").innerHTML = "";
+    $("#pickPasses").hidden = true;
     syncPickActions();
   }
 
-  // opts.spin: whether a wheel reveal starts turning by itself. Again does;
-  // opening the sheet or changing the scope puts the wheel up and waits for
-  // the hub, which is the part you came for.
+  // opts.spin: whether the wheel starts turning by itself. Opening the
+  // sheet or changing the scope puts the wheel up and waits for the hub,
+  // which is the part you came for.
   function rerollPick(opts) {
     const spin = !opts || opts.spin !== false;
     const pool = pickCandidates();
-    $("#pickCount").textContent = pool.length
-      ? i18n.tn(pool.length, "{n} title", "{n} titles") : "";
+    renderPickCount(pool);
     pickToken++;
     if (!pool.length) { Wheel.unmount(); showEmptyPick(); return; }
-    if (loadPickPrefs().reveal === "wheel" && pool.length > 1) { revealOnWheel(pool, spin); return; }
+    if (onWheelTab()) { revealOnWheel(pool, spin); return; }
     Wheel.unmount();
-    shuffleTo(drawPick(pool), pool);
+    $("#pickOdds").hidden = true;
+    const prev = pickCurrent;
+    shuffleTo(drawPick(pool, prev && prev.id), pool);
   }
 
-  // The same draw dealt out as a wheel: the titles the bag was about to hand
-  // you become the slices, and whichever one it lands on is the pick — so the
-  // suspense is real without the odds changing. A pool bigger than the wheel
-  // holds is cut to the front of the bag, which is the least-recently-seen
-  // end of it. Where it lands turns into the card a beat later.
+  // Again on the card: a pass on what was showing, then the next draw.
+  function passAndReroll() {
+    const b = pickCurrent;
+    if (b) notePass(b.id);
+    rerollPick();
+  }
+
+  // Each title's share of the wheel is its share of the odds, so a title
+  // you passed on is a visibly thinner slice, and narrows again the moment
+  // you pass on it. Where it lands is the pick; on a computer the card
+  // shows beside the wheel and the wheel stays up for another go.
+  function wheelItems(contenders) {
+    return contenders.map((b) => {
+      const live = livePick(b);
+      return { label: b.title, color: colorOf(b.category), weight: pickWeight(live), passes: livePasses(live).length, data: b };
+    });
+  }
   function revealOnWheel(pool, autoSpin) {
     pickCurrent = null;
     $("#pickCard").hidden = true;
-    const contenders = peekPickBag(pool, Wheel.MAX_SEGMENTS);
+    const contenders = wheelContenders(pool);
     const token = pickToken;
     Wheel.mount({
       hint: pool.length > contenders.length
         ? i18n.t("{n} of {total} titles on the wheel", { n: contenders.length, total: pool.length }) : "",
-      items: contenders.map((b) => ({ label: b.title, color: colorOf(b.category), data: b })),
+      items: wheelItems(contenders),
       autoSpin,
-      onSpin: syncPickActions,
+      onSpin: () => { $("#pickCard").classList.add("is-waiting"); syncPickActions(); },
+      // Again on the hub is a pass on where it landed: its slice shrinks
+      // before the wheel turns.
+      beforeSpin: () => {
+        const was = pickCurrent;
+        if (!was) return;
+        notePass(was.id);
+        Wheel.reweigh((seg) => seg.data.id === was.id
+          ? { weight: pickWeight(livePick(seg.data)), passes: livePasses(livePick(seg.data)).length } : null);
+        renderPickCount(pickCandidates());
+        renderPickOdds();
+      },
       onResult: (seg) => {
-        spendPick(seg.data.id);
-        pickCurrent = seg.data;
-        syncPickActions();
-        setTimeout(() => {
-          if (token !== pickToken) return;
-          Wheel.unmount();
-          showPick(seg.data);
-        }, reducedMotion() ? 0 : 700);
+        if (token !== pickToken) return;
+        pickShown.add(seg.data.id);
+        $("#pickCard").classList.remove("is-waiting");
+        showPick(seg.data, true);
+        $("#pickOdds").hidden = true;
       },
     });
+    renderPickOdds();
     syncPickActions();
   }
 
+  // Before the first spin a computer has room beside the wheel, so it
+  // lists what's on it and the chance of each — the wheel's slices in
+  // words, with the passes that thinned them.
+  function renderPickOdds() {
+    const box = $("#pickOdds");
+    const segs = Wheel.segments();
+    box.hidden = pickIsPhone() || !segs.length || !!pickCurrent;
+    if (box.hidden) return;
+    const list = $("#pickOddsList");
+    list.textContent = "";
+    const total = segs.reduce((a, s) => a + s.weight, 0);
+    const rows = segs.slice().sort((a, b) => b.weight - a.weight || a.label.localeCompare(b.label));
+    for (const s of rows) {
+      const share = s.weight / total;
+      const row = list.appendChild(el("li", "pick-odds-row" + (s.passes ? " is-passed" : "")));
+      const dot = row.appendChild(el("span", "dot"));
+      dot.style.background = s.color;
+      row.appendChild(el("span", "pick-odds-title", s.label));
+      const p = row.appendChild(el("span", "pick-odds-passes"));
+      if (s.passes) {
+        p.appendChild(window.LifeLogIcons.labelled("trending-down", String(s.passes)));
+        p.title = i18n.tn(s.passes, "Passed on {n} time", "Passed on {n} times");
+      }
+      const bar = row.appendChild(el("span", "pick-odds-bar"));
+      const fill = bar.appendChild(el("span", "pick-odds-fill"));
+      fill.style.width = Math.round(share / (rows[0].weight / total) * 100) + "%";
+      fill.style.background = s.color;
+      row.appendChild(el("span", "pick-odds-pct", Math.max(1, Math.round(share * 100)) + "%"));
+    }
+  }
+
   // The card flicks through other titles in scope, slowing down, before it
-  // settles on the one already drawn — the shuffle is the reveal, the bag
+  // settles on the one already drawn — the shuffle is the reveal, the draw
   // decided. Under reduced motion it just shows the pick.
   const SHUFFLE_STEPS = [50, 55, 65, 80, 100, 130, 170];
   function shuffleTo(b, pool) {
@@ -1501,6 +1565,7 @@
     card.classList.remove("is-empty", "is-landed");
     card.classList.add("is-shuffling");
     pickCurrent = null;
+    $("#pickPasses").hidden = true;
     syncPickActions();
     let i = 0, last = null;
     const tick = () => {
@@ -1534,13 +1599,34 @@
     $("#pickLinks").innerHTML = "";
   }
 
+  // Under the title when you've passed on it: how many times, when the
+  // odds are back to full, and a way to put them back now.
+  function renderPickPasses(b) {
+    const box = $("#pickPasses");
+    const live = livePick(b);
+    const n = livePasses(live).length;
+    box.hidden = !n;
+    box.textContent = "";
+    if (!n) return;
+    box.appendChild(window.LifeLogIcons.svg("trending-down"));
+    box.appendChild(el("span", "pick-passes-text", i18n.tn(n, "Passed on {n} time — comes up less until {date}", "Passed on {n} times — comes up less until {date}",
+      { date: Dates().day(passesClearOn(live), { year: "auto" }) })));
+    const reset = box.appendChild(el("button", "pick-passes-reset", i18n.t("Reset")));
+    reset.type = "button";
+    reset.onclick = async () => {
+      await clearPasses(b.id);
+      renderPickPasses(b);
+      renderPickCount(pickCandidates());
+      if (Wheel.isMounted()) Wheel.reweigh((seg) => seg.data.id === b.id ? { weight: 1, passes: 0 } : null);
+    };
+  }
+
   function syncPickActions() {
     const b = pickCurrent;
     const busy = Wheel.isSpinning();
     $("#pickRerollBtn").disabled = busy || !pickCandidates().length;
-    $("#pickRevealBtn").disabled = busy || pickCandidates().length < 2;
-    $("#pickOpenBtn").disabled = !b;
-    $("#pickStartBtn").disabled = !b || isStarted(b);
+    $("#pickOpenBtn").disabled = busy || !b;
+    $("#pickStartBtn").disabled = busy || !b || isStarted(b);
   }
 
   function showPick(b, landed) {
@@ -1575,14 +1661,16 @@
     }
     if (b.notes) meta.appendChild(el("p", "pick-note", b.notes));
     if (hasSteamPrice) loadBacklogPrices([{ mediaSource: b.mediaSource, mediaId: b.mediaId }]);
+    renderPickPasses(b);
     syncPickActions();
   }
 
   // ---------- Home's Pick for tonight (0.321.0) ----------
   // One title held on this device until you ask for Another, start it, or
   // it stops being pickable, so Home doesn't change its mind on every
-  // render. It's drawn from Pick's own bag and history, so the panel and
-  // the sheet never repeat a title before everything has had its turn. The
+  // render. It's drawn as the sheet draws, so the panel and the sheet never
+  // repeat a title before everything has had its turn, and Another is a
+  // pass on the one it showed. The
   // categories switched off are this device's too.
   const HOME_PICK_KEY = "lifelog-home-pick-v1";
   function loadHomePick() {
@@ -1609,6 +1697,11 @@
     }
     if ((item && item.id) !== saved.id) saveHomePick({ ...saved, id: item ? item.id : null });
     return { pool, cats, off, item };
+  }
+  function homePickAnother() {
+    const saved = loadHomePick();
+    if (saved.id) notePass(saved.id);
+    return homePick(true);
   }
   function setHomePickCategory(name, on) {
     const saved = loadHomePick();
@@ -3630,7 +3723,7 @@
     "id", "title", "category", "createdAt", "updatedAt", "notes", "coverUrl",
     "mediaId", "mediaSource", "summary", "releaseYear", ...RELEASE_FIELDS,
     "externalRating", "length", "genres", "priority", "bought", "dropped", "overrides", "startedAt", "author", "priceAlert", "hltb", "reviews",
-    "progress", "progressAt",
+    "progress", "progressAt", "pickPasses",
   ]);
   function sanitizeBacklog(b) {
     const out = {
@@ -3658,6 +3751,10 @@
     if (b.length) out.length = b.length;
     if (Array.isArray(b.genres) && b.genres.length) out.genres = b.genres.map((g) => String(g)).slice(0, 4);
     if (b.author) out.author = String(b.author);
+    if (Array.isArray(b.pickPasses)) {
+      const passes = b.pickPasses.map(String).filter((t) => Date.parse(t)).slice(-PASS_MAX);
+      if (passes.length) out.pickPasses = passes;
+    }
     if (b.priority) out.priority = +b.priority;
     // Independent of the star — anything can be marked bought. It only
     // changes the order inside the starred block (see compareBacklog);
@@ -3708,11 +3805,10 @@
       $("#bCoverUrl").value = $("#bOvrCoverUrl").value.trim();
       setBacklogCover();
     };
-    $("#pickRerollBtn").onclick = () => rerollPick();
-    $("#pickRevealBtn").onclick = toggleReveal;
-    window.addEventListener("resize", () => { if (!$("#pickModal").hidden) pickLayout(); });
+    $("#pickRerollBtn").onclick = passAndReroll;
+    window.addEventListener("resize", () => { if (!$("#pickModal").hidden) { pickLayout(); if (Wheel.isMounted()) renderPickOdds(); } });
     $("#pickModal").querySelectorAll(".pick-source .seg-btn").forEach((b) => {
-      b.onclick = () => setPickSource(b.dataset.pick);
+      b.onclick = () => setPickTab(b.dataset.pick);
     });
     $("#pickCloseBtn").onclick = closePickModal;
     $("#pickOpenBtn").onclick = () => { const b = pickCurrent; if (!b) return; closePickModal(); openBacklogModal(b); };
@@ -3745,7 +3841,9 @@
     isStarted, // the search page's In progress group
     lengthBand, // Pick's length chips, and the bridge's lifelog_pick
     // Home's Pick for tonight (0.321.0), and its "Pick ›" into the sheet
-    homePick, homePickPool, setHomePickCategory, pickCover, pickMeta, openPickModal,
+    homePick, homePickAnother, homePickPool, setHomePickCategory, pickCover, pickMeta, openPickModal,
+    // passes lower a title's odds (the sheet, Home, and the bridge's lifelog_pick)
+    pickWeight, livePasses, passesClearOn, PASS_FADE_DAYS,
     // "Pick random" modal (Escape close)
     closePickModal,
     // cover panel (applySteamAppId in app.js writes the fields, then repaints)
@@ -3771,9 +3869,8 @@
     bandOf,
     compareBacklog,
     lengthKey,
-    // random-pick draw order (test/backlog.test.js)
-    peekPickBag,
-    spendPick,
+    // the pick's draw (test/backlog.test.js)
+    drawPick, wheelContenders,
     // the Covers layout's bigger art (test/backlog.test.js), and the tile's
     // image for the Timeline's covers (journal.js)
     tileCoverUrl, tileCover, appendTileInfo,

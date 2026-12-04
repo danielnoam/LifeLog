@@ -1,58 +1,37 @@
 // LifeLog — the random wheel: a canvas spinner inside the Backlog's Pick
-// sheet (0.296.0; it was a sheet of its own). The backlog draw mounts it on
-// the titles it was about to hand you, and My list mounts it on options you
-// type yourself (saved to this device, so the list you spin every week is
-// still there next time). Self-contained apart from the usual app plumbing
-// handed in by init(ctx).
+// sheet (0.296.0; it was a sheet of its own), on its Wheel tab since the
+// 2026-12 rework. Each slice is a title, sized by its share of the odds,
+// so a title you keep passing on is a thinner slice. My list, the wheel of
+// options you typed yourself, went in the same rework. Self-contained apart
+// from the usual app plumbing handed in by init(ctx).
 (function () {
   const i18n = (typeof window === "object" && window.i18n) || require("./language.js");
-  let $, toast, prefersReducedMotion;
+  let $, prefersReducedMotion;
 
   function init(ctx) {
-    ({ $, toast, prefersReducedMotion } = ctx);
+    ({ $, prefersReducedMotion } = ctx);
   }
 
-  const WHEEL_KEY = "lifelog-wheel-v1";
   // Past this many slices the labels stop being readable at phone width, so
   // a longer list is sampled down to this rather than drawn as a barcode.
   const MAX_SEGMENTS = 12;
   const SPIN_MS = 4200;
 
-  // Segments currently on the wheel: { label, color, data }. `data` is
-  // whatever the caller wants back in onResult (a backlog item, or nothing).
+  // Segments currently on the wheel: { label, color, weight, passes, data }.
+  // `weight` is the slice's share of the odds and `shown` the share it's
+  // drawn at, which eases toward it when a pass changes the weight.
+  // `data` is whatever the caller wants back in onResult.
   let segments = [];
   let angle = 0;          // current wheel rotation, radians
   let spinning = false;
   let winner = null;
   let onResult = null;    // told about the landed segment, if anyone asked
   let onSpin = null;      // told when a spin starts
-  let custom = false;     // typed-list mode: the options editor is the point
+  let beforeSpin = null;  // asked first, so a pass can reweigh before the draw
   // Bumped by every open and close, so an animation still in flight when the
   // wheel is put away (the sheet closed, or switched source mid-spin) drops
   // out instead of turning the wheel the next mount put up.
   let spinToken = 0;
-
-  function loadSaved() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(WHEEL_KEY));
-      if (raw && Array.isArray(raw.options)) return raw.options.map(String);
-    } catch (e) {}
-    return [];
-  }
-  function saveOptions(options) {
-    try { localStorage.setItem(WHEEL_KEY, JSON.stringify({ options })); } catch (e) {}
-  }
-
-  // The category ramp runs deep red to pale lime, which is right for a 10px
-  // dot beside a name and wrong for a wheel of filled wedges — it came out
-  // looking like a fairground prize wheel in the middle of a quiet dark app.
-  // These are one family at a shared lightness instead: distinguishable
-  // side by side, none of them shouting, and all dark enough that white type
-  // is readable on every one. Backlog spins keep their category colours,
-  // which mean something there; this is for the options you type yourself.
-  const OWN_COLORS = ["#4a72d6", "#3f9e8c", "#c08a3e", "#b5566e",
-                      "#7264bd", "#5f8a4c", "#a9673f", "#5d7385"];
-  function colorAt(i) { return OWN_COLORS[i % OWN_COLORS.length]; }
 
   // Label ink per slice: the category ramp runs from deep red to pale lime,
   // and white on the lime end is unreadable. `dim` accounts for the shade
@@ -65,10 +44,6 @@
     return lum > 150
       ? { fill: "#141821", shadow: "rgba(255,255,255,.45)" }
       : { fill: "#fff", shadow: "rgba(0,0,0,.55)" };
-  }
-
-  function toSegments(labels) {
-    return labels.map((label, i) => ({ label: String(label), color: colorAt(i), data: null }));
   }
 
   // ---------- drawing ----------
@@ -116,19 +91,18 @@
 
     const n = segments.length;
     if (!n) { ctx.restore(); return; }
-    const step = (Math.PI * 2) / n;
+    const arcs = layout("shown");
 
     ctx.font = "600 " + Math.max(10, Math.min(15, Math.round(css / 22))) + "px system-ui, sans-serif";
     ctx.textBaseline = "middle";
     ctx.textAlign = "center";
     // Backlog slices are coloured by category, so a run of neighbours from
     // one category would read as a single wedge; within such a run every
-    // other slice takes a shade. A run of one needs nothing, which is the
-    // custom wheel's case since its colours already alternate.
+    // other slice takes a shade.
     let shaded = false;
     for (let i = 0; i < n; i++) {
       shaded = i > 0 && segments[i].color === segments[i - 1].color ? !shaded : false;
-      const from = i * step;
+      const { from, step } = arcs[i];
       ctx.beginPath();
       ctx.arc(0, 0, r, from, from + step);
       ctx.arc(0, 0, hole, from + step, from, true);
@@ -155,8 +129,12 @@
       ctx.shadowColor = ink.shadow;
       ctx.shadowBlur = 3;
       const mid = (hole + r) / 2;
-      const label = fitLabel(ctx, segments[i].label, r - hole - 14);
-      ctx.fillText(label, flipped ? -mid : mid, 0);
+      // A slice thinner than a line of type at its middle gets no label:
+      // the odds list beside the wheel, or the card it lands on, names it.
+      if (step * mid >= 13) {
+        const label = fitLabel(ctx, segments[i].label, r - hole - 14);
+        ctx.fillText(label, flipped ? -mid : mid, 0);
+      }
       ctx.restore();
     }
     ctx.restore();
@@ -172,26 +150,42 @@
     ctx.restore();
   }
 
+  // Where each slice starts and how wide it is, from `weight` (where the
+  // draw lands) or `shown` (what's drawn while a reweigh eases in).
+  function layout(key) {
+    const total = segments.reduce((a, sg) => a + (sg[key] || 0), 0) || 1;
+    let at = 0;
+    return segments.map((sg) => {
+      const step = (Math.PI * 2) * (sg[key] || 0) / total;
+      const out = { from: at, step };
+      at += step;
+      return out;
+    });
+  }
+
   // ---------- spinning ----------
-  // The winner is drawn first and the animation is then aimed at it, which
-  // keeps the odds exactly uniform however the easing lands — the spin is
-  // the reveal, not the randomness.
+  // The winner is drawn first, by weight, and the animation is then aimed
+  // at it, which keeps the odds exactly what the slices show however the
+  // easing lands — the spin is the reveal, not the randomness.
   function spin() {
     if (spinning || !segments.length) return;
-    const n = segments.length;
-    const index = Math.floor(Math.random() * n);
-    const step = (Math.PI * 2) / n;
+    if (beforeSpin) beforeSpin();
+    const total = segments.reduce((a, sg) => a + sg.weight, 0);
+    let r = Math.random() * total, index = 0;
+    while (index < segments.length - 1 && (r -= segments[index].weight) >= 0) index++;
+    const { from: sliceFrom, step } = layout("weight")[index];
     // Where that slice's centre has to end up: under the pointer at 12
     // o'clock, give or take a little so it doesn't land dead-centre every
     // time. The 8% inset keeps the jitter clear of the slice edges.
     const jitter = (Math.random() - 0.5) * step * 0.84;
-    const mid = (index + 0.5) * step;
+    const mid = sliceFrom + step / 2;
     const turns = 4 + Math.floor(Math.random() * 3);
     let target = -Math.PI / 2 - mid + jitter;
     while (target < angle + turns * Math.PI * 2) target += Math.PI * 2;
 
-    setResult(null);
+    winner = null;
     if (prefersReducedMotion()) {
+      segments.forEach((sg) => { sg.shown = sg.weight; });
       angle = target;
       draw();
       land(index);
@@ -203,10 +197,14 @@
     if (onSpin) onSpin();
     const token = ++spinToken;
     const from = angle, delta = target - angle, start = performance.now();
+    const shownFrom = segments.map((sg) => sg.shown);
     const step2 = (ts) => {
       if (token !== spinToken) return;
       const t = Math.min(1, (ts - start) / SPIN_MS);
       angle = from + delta * (1 - Math.pow(1 - t, 4)); // ease-out-quart
+      // A reweigh eases in over the spin's first stretch.
+      const k = Math.min(1, t * 8);
+      segments.forEach((sg, i) => { sg.shown = shownFrom[i] + (sg.weight - shownFrom[i]) * k; });
       draw();
       if (t < 1) { requestAnimationFrame(step2); return; }
       angle = ((target % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -217,95 +215,62 @@
   }
 
   function land(index) {
-    setResult(segments[index]);
+    winner = segments[index];
     syncButtons();
     if (onResult) onResult(segments[index]);
   }
 
-  function setResult(seg) {
-    winner = seg;
-    const box = $("#wheelResult");
-    box.hidden = !seg;
-    $("#wheelResultText").textContent = seg ? seg.label : "";
-  }
-
-  // Drop the landed slice and go again — an elimination round, and the only
-  // sane way to use the wheel for "put these in an order".
-  function removeWinner() {
-    if (!winner || spinning) return;
-    segments = segments.filter((s) => s !== winner);
-    if (custom) saveOptions(segments.map((s) => s.label));
-    setResult(null);
-    if (!segments.length) { syncButtons(); draw(); return; }
-    recolor();
-    draw();
-    syncButtons();
-    spin();
-  }
-
-  // Slice colors are positional, so anything that changes the list has to
-  // re-run them or the wheel ends up with two neighbours the same color.
-  function recolor() {
-    if (custom) segments.forEach((s, i) => { s.color = colorAt(i); });
+  // A slice's odds changed (a pass, or a reset): fn(seg) returns the new
+  // { weight, passes } or null to leave it. Drawn straight away when the
+  // wheel is still; a spin eases it in.
+  function reweigh(fn) {
+    let changed = false;
+    for (const sg of segments) {
+      const next = fn(sg);
+      if (next) { Object.assign(sg, next); changed = true; }
+    }
+    if (!changed || spinning) return;
+    if (prefersReducedMotion()) { segments.forEach((sg) => { sg.shown = sg.weight; }); draw(); return; }
+    const token = spinToken, start = performance.now();
+    const shownFrom = segments.map((sg) => sg.shown);
+    const tick = (ts) => {
+      if (token !== spinToken || spinning) return;
+      const t = Math.min(1, (ts - start) / 320);
+      const e = 1 - Math.pow(1 - t, 3);
+      segments.forEach((sg, i) => { sg.shown = shownFrom[i] + (sg.weight - shownFrom[i]) * e; });
+      draw();
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   function syncButtons() {
     const has = segments.length > 0;
     $("#wheelSpinBtn").disabled = spinning || !has;
     $("#wheelSpinBtn").textContent = spinning ? "…" : (winner ? i18n.t("Again") : i18n.t("Spin"));
-    $("#wheelRemoveBtn").hidden = !custom || !winner || !has;
-    $("#wheelRemoveBtn").disabled = spinning || segments.length < 2;
-    $("#wheelEditBtn").hidden = !custom;
-    $("#wheelEmpty").hidden = has;
-  }
-
-  // ---------- options editor (typed-list mode) ----------
-  function openEditor(show) {
-    const box = $("#wheelEdit");
-    box.hidden = show === undefined ? !box.hidden : !show;
-    if (!box.hidden) {
-      $("#wheelOptions").value = segments.map((s) => s.label).join("\n");
-      $("#wheelOptions").focus();
-    }
-    $("#wheelEditBtn").setAttribute("aria-expanded", String(!box.hidden));
-  }
-
-  function applyOptions() {
-    const labels = $("#wheelOptions").value.split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 60);
-    if (!labels.length) { toast(i18n.t("Add at least one option"), true); return; }
-    custom = true;
-    onResult = null;
-    segments = toSegments(labels);
-    saveOptions(labels);
-    setResult(null);
-    openEditor(false);
-    draw();
-    syncButtons();
   }
 
   // ---------- mount / unmount ----------
-  // opts: { hint, labels | items, onResult, onSpin, custom, autoSpin }
-  // `items` are { label, color, data } already — the Backlog passes its own
-  // category colors so a slice matches the chip it came from.
+  // opts: { hint, items, onResult, onSpin, beforeSpin, autoSpin }
+  // `items` are { label, color, weight, passes, data } — the Backlog passes
+  // its own category colors so a slice matches the chip it came from.
   function mount(opts) {
     const o = opts || {};
-    custom = !!o.custom;
     onResult = o.onResult || null;
     onSpin = o.onSpin || null;
+    beforeSpin = o.beforeSpin || null;
     spinning = false;
     spinToken++;
     winner = null;
-
-    if (o.items) segments = o.items.slice(0, MAX_SEGMENTS);
-    else if (o.labels) segments = toSegments(o.labels.slice(0, MAX_SEGMENTS));
-    else segments = toSegments(loadSaved());
+    segments = (o.items || []).slice(0, MAX_SEGMENTS).map((it) => {
+      const weight = it.weight > 0 ? it.weight : 1;
+      return { ...it, weight, shown: weight };
+    });
 
     const hint = $("#wheelHint");
     hint.textContent = o.hint || "";
     hint.hidden = !o.hint;
     $("#pickWheel").hidden = false;
-    setResult(null);
-    openEditor(custom && !segments.length);
     // Laid out only once it's visible — the canvas has no width to measure
     // before that.
     requestAnimationFrame(() => {
@@ -317,23 +282,21 @@
 
   function unmount() {
     $("#pickWheel").hidden = true;
-    $("#wheelEditBtn").hidden = true;
-    $("#wheelRemoveBtn").hidden = true;
     spinning = false;
     spinToken++;
     onResult = null;
     onSpin = null;
+    beforeSpin = null;
+    segments = [];
   }
   function isMounted() { return !$("#pickWheel").hidden; }
   function isSpinning() { return spinning; }
 
   function wire() {
     $("#wheelSpinBtn").onclick = spin;
-    $("#wheelRemoveBtn").onclick = removeWinner;
-    $("#wheelEditBtn").onclick = () => openEditor();
-    $("#wheelApplyBtn").onclick = applyOptions;
     window.addEventListener("resize", () => { if (isMounted()) draw(); });
   }
 
-  window.LifeLogWheel = { init, wire, mount, unmount, spin, isMounted, isSpinning, MAX_SEGMENTS };
+  window.LifeLogWheel = { init, wire, mount, unmount, spin, reweigh, isMounted, isSpinning,
+    segments: () => segments.slice(), MAX_SEGMENTS };
 })();
