@@ -13,7 +13,7 @@
   const ico = (n, c) => window.LifeLogIcons.svg(n, c);
   // Settings → Dates (0.301.0). Under Node nothing loaded dates.js.
   const Dates = () => window.LifeLogDates || require("./dates.js");
-  const { localDay, today: todayStr } = Dates();
+  const { localDay, isRealDay, today: todayStr } = Dates();
 
   let state, $, el, uid, toast, persist, render, renderLazySections, groupBy, colorOf,
     emptyState, emptyCoverEl, placeCatChip, coverEl, setSheetCover, bulkActionBar, bulkCheckbox, toggleBulkItem,
@@ -3668,7 +3668,7 @@
     const bought = $("#bBought").checked;
     const dropped = $("#bDropped").checked;
     const started = $("#bStarted").checked;
-    const startedOn = started && /^\d{4}-\d{2}-\d{2}$/.test($("#bStartDate").value) ? $("#bStartDate").value : "";
+    const startedOn = started && isRealDay($("#bStartDate").value) ? $("#bStartDate").value : "";
     if (startedOn > localDay()) { toast(i18n.t("The start can't be in the future — pick today or earlier"), true); return false; }
     const progressText = $("#bProgressWrap").hidden ? null : $("#bProgress").value.trim();
     const progress = progressText === null ? null : Math.max(0, parseInt(progressText, 10) || 0);

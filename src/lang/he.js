@@ -3185,7 +3185,6 @@ Keel.i18n.strings("he", {
   "Pin: keep your own value": "נעיצה: שמירת הערך שהוזן",
   "Release status": "מצב היציאה",
   "· blank is TBA": "· ריק פירושו טרם נקבע",
-  "The number in the game's store URL:": "המספר שבכתובת דף החנות של המשחק:",
-  ". It sets the cover, the store link and the GG.deals price, and replaces what a sync filled in.": ". ממנו מגיעים העטיפה, קישור החנות והמחיר ב-GG.deals, והוא מחליף את מה שסנכרון מילא.",
+  "From the store URL:": "מכתובת דף החנות:",
   "The start can't be in the future — pick today or earlier": "ההתחלה לא יכולה להיות בעתיד — יש לבחור היום או תאריך מוקדם יותר",
 });

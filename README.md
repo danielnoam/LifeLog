@@ -239,7 +239,7 @@ starred, ready, Early Access or Still airing, unreleased, dropped. Rows
 show the score, year, length, price and whether it's bought. Sort inside
 each band (name, added, release date, price, length), narrow it with the
 Show row (Starred, Bought, Not bought, Price alert), or let Pick choose.
-▷ starts an item (it moves to In progress), ✓ logs it on the
+▷ starts an item (it moves to In progress; its sheet keeps the start date, which you can change), ✓ logs it on the
 Timeline.
 
 <table><tr>

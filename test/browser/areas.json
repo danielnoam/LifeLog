@@ -45,11 +45,11 @@
     },
     "backlog": {
       "files": ["src/backlog.js", "src/media.js", "src/wheel.js"],
-      "suites": ["backlogcount", "backlogcovers", "backlogshow", "bandfold", "coverless", "discoverswitch", "droppedfold", "gametimes", "gametimesfail", "hardcover", "igdb", "igdbtimes", "inprogress", "keystatus", "match", "nextseries", "nytdiscover", "outtoday", "outweek", "pick", "pickspeed", "pricealert", "showstate"]
+      "suites": ["advancedpins", "backlogcount", "backlogcovers", "backlogshow", "bandfold", "coverless", "discoverswitch", "droppedfold", "gametimes", "gametimesfail", "hardcover", "igdb", "igdbtimes", "inprogress", "keystatus", "match", "nextseries", "nytdiscover", "outtoday", "outweek", "pick", "pickspeed", "pricealert", "showstate"]
     },
     "timeline": {
       "files": ["src/journal.js", "src/recap.js", "src/gcal.js"],
-      "suites": ["backlogcount", "entrydate", "gcal", "homegcal", "inprogress", "recap", "showstate", "sorting", "timelinecal"]
+      "suites": ["advancedpins", "backlogcount", "entrydate", "gcal", "homegcal", "inprogress", "recap", "showstate", "sorting", "timelinecal"]
     },
     "ledger": {
       "files": ["src/finance.js", "src/payments.js"],
