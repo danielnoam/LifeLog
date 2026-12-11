@@ -276,7 +276,7 @@
             <label><span data-t>Steam App ID</span>
               <input id="fSteamAppId" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 1245620" />
             </label>
-            <p class="hint"><span data-t>Steam's search can't be called from a browser, so paste the ID from the game's store URL (store.steampowered.com/app/</span><em>1245620</em><span data-t>/…) — it's what drives the cover, the store link and the GG.deals price. Setting one re-identifies the item as that Steam app, so whatever a sync filled in is replaced; pin a field in Advanced first to keep your own value.</span></p>
+            <p class="hint"><span data-t>The number in the game's store URL:</span> store.steampowered.com/app/<em>1245620</em><span data-t>. It sets the cover, the store link and the GG.deals price, and replaces what a sync filled in.</span></p>
           </div>
         </div>
         <label><span data-t>Category</span>
@@ -307,14 +307,16 @@
         <p class="muted added-line" id="addedLine" hidden></p>
         <details class="advanced" id="fAdvanced">
           <summary data-t>Advanced</summary>
-          <p class="hint" data-t>Tick a field to keep your own value. Syncing this entry again will then leave it alone instead of overwriting it.</p>
+          <p class="hint" data-t>Pinned values stay as you set them when this syncs again. Typing in a box pins it.</p>
           <div class="ovr">
-            <label class="ovr-head"><input type="checkbox" id="fOvrCover" /> <span data-t>Cover image URL</span></label>
-            <input id="fOvrCoverUrl" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" disabled data-t-attr="placeholder" />
+            <label class="ovr-name" for="fOvrCoverUrl" data-t>Cover image URL</label>
+            <input id="fOvrCoverUrl" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" data-t-attr="placeholder" />
+            <label class="ovr-pin" title="Pin: keep your own value" data-t-attr="title"><input type="checkbox" id="fOvrCover" aria-label="Pin: keep your own value" data-t-attr="aria-label" /><span data-ico="pin"></span></label>
           </div>
           <div class="ovr">
-            <label class="ovr-head"><input type="checkbox" id="fOvrLength" /> <span data-t>Length</span></label>
-            <input id="fOvrLengthValue" type="text" placeholder="e.g. 12 h, 3 seasons" autocomplete="off" disabled data-t-attr="placeholder" />
+            <label class="ovr-name" for="fOvrLengthValue" data-t>Length</label>
+            <input id="fOvrLengthValue" type="text" placeholder="e.g. 12 h, 3 seasons" autocomplete="off" data-t-attr="placeholder" />
+            <label class="ovr-pin" title="Pin: keep your own value" data-t-attr="title"><input type="checkbox" id="fOvrLength" aria-label="Pin: keep your own value" data-t-attr="aria-label" /><span data-ico="pin"></span></label>
           </div>
           <div id="fSteamAdv"></div>
         </details>
@@ -754,11 +756,14 @@
             <label><span data-t>Steam App ID</span>
               <input id="bSteamAppId" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 1245620" />
             </label>
-            <p class="hint"><span data-t>Steam's search can't be called from a browser, so paste the ID from the game's store URL (store.steampowered.com/app/</span><em>1245620</em><span data-t>/…) — it's what drives the cover, the store link and the GG.deals price. Setting one re-identifies the item as that Steam app, so whatever a sync filled in is replaced; pin a field in Advanced first to keep your own value.</span></p>
+            <p class="hint"><span data-t>The number in the game's store URL:</span> store.steampowered.com/app/<em>1245620</em><span data-t>. It sets the cover, the store link and the GG.deals price, and replaces what a sync filled in.</span></p>
           </div>
         </div>
         <label><span data-t>Category</span>
           <select id="bCategory" required></select>
+        </label>
+        <label id="bStartWrap" hidden><span data-t>Started</span>
+          <input id="bStartDate" type="date" min="1900-01-01" max="2100-12-31" />
         </label>
         <div id="bProgressWrap" class="count-field" hidden>
           <span id="bProgressLabel"><span data-t>Episodes watched</span></span>
@@ -784,31 +789,35 @@
         <p class="muted added-line" id="backlogAgingLine" hidden></p>
         <details class="advanced" id="bAdvanced">
           <summary data-t>Advanced</summary>
-          <p class="hint" data-t>Tick a field to keep your own value. Syncing this item, a bulk sync, and the release re-check will then all leave it alone instead of overwriting it.</p>
+          <p class="hint" data-t>Pinned values stay as you set them when this syncs again, in a bulk sync and in the release re-check. Typing in a box pins it.</p>
           <div class="ovr">
-            <label class="ovr-head"><input type="checkbox" id="bOvrRelease" /> <span data-t>Release date</span></label>
+            <label class="ovr-name" for="bOvrReleaseDate" data-t>Release date</label>
             <div class="ovr-row">
-              <input id="bOvrReleaseDate" type="text" placeholder="2027-05-14" autocomplete="off" disabled />
-              <select id="bOvrReleaseStatus" disabled>
+              <input id="bOvrReleaseDate" type="text" placeholder="2027-05-14" autocomplete="off" />
+              <select id="bOvrReleaseStatus" aria-label="Release status" data-t-attr="aria-label">
                 <option value="" data-t>Status: auto</option>
                 <option value="upcoming" data-t>Upcoming</option>
                 <option value="released" data-t>Released</option>
               </select>
-              <label class="ovr-check"><input type="checkbox" id="bOvrEarlyAccess" disabled /> <span data-t>Early Access</span></label>
+              <label class="ovr-check"><input type="checkbox" id="bOvrEarlyAccess" /> <span data-t>Early Access</span></label>
             </div>
-            <p class="hint"><span data-t>Precision follows what you type —</span> <code>2027-05-14</code>, <code>2027-05</code>, <code>2027-Q1</code> <span data-t>or</span> <code>2027</code><span data-t>. Blank means TBA. Early Access is otherwise only ever set by a Steam sync, so a GOG or itch game needs it ticked here.</span></p>
+            <label class="ovr-pin" title="Pin: keep your own value" data-t-attr="title"><input type="checkbox" id="bOvrRelease" aria-label="Pin: keep your own value" data-t-attr="aria-label" /><span data-ico="pin"></span></label>
+            <p class="hint ovr-hint"><span dir="ltr"><code>2027-05-14</code> <code>2027-05</code> <code>2027-Q1</code> <code>2027</code></span> <span data-t>· blank is TBA</span></p>
           </div>
           <div class="ovr">
-            <label class="ovr-head"><input type="checkbox" id="bOvrCover" /> <span data-t>Cover image URL</span></label>
-            <input id="bOvrCoverUrl" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" disabled data-t-attr="placeholder" />
+            <label class="ovr-name" for="bOvrCoverUrl" data-t>Cover image URL</label>
+            <input id="bOvrCoverUrl" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" data-t-attr="placeholder" />
+            <label class="ovr-pin" title="Pin: keep your own value" data-t-attr="title"><input type="checkbox" id="bOvrCover" aria-label="Pin: keep your own value" data-t-attr="aria-label" /><span data-ico="pin"></span></label>
           </div>
           <div class="ovr">
-            <label class="ovr-head"><input type="checkbox" id="bOvrRating" /> <span data-t>Rating</span></label>
-            <input id="bOvrRatingValue" type="text" placeholder="e.g. 8.4" autocomplete="off" disabled />
+            <label class="ovr-name" for="bOvrRatingValue" data-t>Rating</label>
+            <input id="bOvrRatingValue" type="text" placeholder="e.g. 8.4" autocomplete="off" />
+            <label class="ovr-pin" title="Pin: keep your own value" data-t-attr="title"><input type="checkbox" id="bOvrRating" aria-label="Pin: keep your own value" data-t-attr="aria-label" /><span data-ico="pin"></span></label>
           </div>
           <div class="ovr">
-            <label class="ovr-head"><input type="checkbox" id="bOvrLength" /> <span data-t>Length</span></label>
-            <input id="bOvrLengthValue" type="text" placeholder="e.g. 12 h, 3 seasons" autocomplete="off" disabled data-t-attr="placeholder" />
+            <label class="ovr-name" for="bOvrLengthValue" data-t>Length</label>
+            <input id="bOvrLengthValue" type="text" placeholder="e.g. 12 h, 3 seasons" autocomplete="off" data-t-attr="placeholder" />
+            <label class="ovr-pin" title="Pin: keep your own value" data-t-attr="title"><input type="checkbox" id="bOvrLength" aria-label="Pin: keep your own value" data-t-attr="aria-label" /><span data-ico="pin"></span></label>
           </div>
           <div id="bSteamAdv"></div>
         </details>

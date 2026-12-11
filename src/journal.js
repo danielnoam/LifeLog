@@ -15,7 +15,7 @@
     startBulkRun, markBulkItem, finishBulkRun, bulkStopping,
     fillCategorySelect, wireCategorySelect, resolvePendingCatSelect,
     rebuildColorMap, buildYearFilter, buildCatFilter, renderMediaLinks,
-    isOverridden, sanitizeOverrides, keepUnknown, initOverrideFields, refreshOverrideFields,
+    isOverridden, sanitizeOverrides, keepUnknown, initOverrideFields, refreshOverrideFields, wireOverrideFields,
     pushOverrideValues, readOverrideChecks, seedGameInfo, paintGameInfo, saveGameInfo,
     applySteamAppId, backfillUpdatedAt, MONTHS, MONTHS_SHORT, MEDIA_SOURCE_LABELS,
     DEFAULT_SETTINGS, jumpToTimelineMonth, modeEnabled, closeSheetMenus;
@@ -32,7 +32,7 @@
       startBulkRun, markBulkItem, finishBulkRun, bulkStopping,
       fillCategorySelect, wireCategorySelect, resolvePendingCatSelect,
       rebuildColorMap, buildYearFilter, buildCatFilter, renderMediaLinks,
-    isOverridden, sanitizeOverrides, keepUnknown, initOverrideFields, refreshOverrideFields,
+    isOverridden, sanitizeOverrides, keepUnknown, initOverrideFields, refreshOverrideFields, wireOverrideFields,
     pushOverrideValues, readOverrideChecks, seedGameInfo, paintGameInfo, saveGameInfo,
       applySteamAppId, backfillUpdatedAt, MONTHS, MONTHS_SHORT, MEDIA_SOURCE_LABELS,
       DEFAULT_SETTINGS, jumpToTimelineMonth, modeEnabled, closeSheetMenus } = ctx);
@@ -2361,7 +2361,7 @@
     $("#fUnsyncBtn").onclick = unsyncEntry;
     $("#fBacklogUnlinkBtn").onclick = () => { $("#entryFromBacklog").value = ""; updateBacklogLinkBanner(); };
     $("#fSteamAppId").oninput = () => applySteamAppId("f");
-    OVERRIDE_FIELDS.forEach((f) => { $(f.check).onchange = () => refreshOverrideFields(OVERRIDE_FIELDS); });
+    wireOverrideFields(OVERRIDE_FIELDS);
     // Live preview for a pasted cover, same as the backlog modal's.
     $("#fOvrCoverUrl").oninput = () => {
       if (!isPinned("cover")) return;

@@ -2864,8 +2864,27 @@
   function refreshOverrideFields(spec) {
     spec.forEach((f) => {
       const on = $(f.check).checked;
-      f.inputs.forEach((id) => { const input = $(id); if (input) input.disabled = !on; });
+      const row = $(f.check).closest(".ovr");
+      if (row) row.classList.toggle("is-pinned", on);
       if (!on) f.pull();
+    });
+  }
+
+  // The pin is the switch; typing in a field (or changing its status or
+  // tick) pins it too, since an edit to an unpinned value would be lost
+  // to the next sync anyway. Unpinning puts the synced value back.
+  function wireOverrideFields(spec) {
+    spec.forEach((f) => {
+      $(f.check).onchange = () => refreshOverrideFields(spec);
+      f.inputs.forEach((id) => {
+        const input = $(id);
+        if (!input) return;
+        input.addEventListener(input.tagName === "SELECT" || input.type === "checkbox" ? "change" : "input", () => {
+          if ($(f.check).checked) return;
+          $(f.check).checked = true;
+          refreshOverrideFields(spec);
+        });
+      });
     });
   }
 
@@ -6729,7 +6748,7 @@
     startBulkRun, markBulkItem, finishBulkRun, bulkStopping,
     fillCategorySelect, wireCategorySelect, resolvePendingCatSelect,
     rebuildColorMap, buildYearFilter, buildCatFilter, renderMediaLinks,
-    isOverridden, sanitizeOverrides, keepUnknown, initOverrideFields, refreshOverrideFields,
+    isOverridden, sanitizeOverrides, keepUnknown, initOverrideFields, refreshOverrideFields, wireOverrideFields,
     pushOverrideValues, readOverrideChecks, seedGameInfo, paintGameInfo, saveGameInfo,
     applySteamAppId: Sync.applySteamAppId, backfillUpdatedAt, MONTHS, MONTHS_SHORT, MEDIA_SOURCE_LABELS,
     DEFAULT_SETTINGS, jumpToTimelineMonth, modeEnabled, closeSheetMenus,
@@ -6797,7 +6816,7 @@
     setAuthorField: Journal.setAuthorField, fillAuthor: Journal.fillAuthor, clearSyncedAuthor: Journal.clearSyncedAuthor,
     pinnedAuthor: Journal.pinnedAuthor, saveAuthor: Journal.saveAuthor, wireAuthorField: Journal.wireAuthorField,
     renderMediaLinks, isOverridden, sanitizeOverrides, keepUnknown,
-    initOverrideFields, refreshOverrideFields, pushOverrideValues, readOverrideChecks, seedGameInfo, paintGameInfo, saveGameInfo,
+    initOverrideFields, refreshOverrideFields, wireOverrideFields, pushOverrideValues, readOverrideChecks, seedGameInfo, paintGameInfo, saveGameInfo,
     sanitizeGameInfo: Journal.sanitizeGameInfo, loadBacklogPrices: Sync.loadBacklogPrices, applySteamAppId: Sync.applySteamAppId,
     backlogPriceOf: Sync.backlogPriceOf, priceEpoch: Sync.priceEpoch,
     backfillUpdatedAt, MONTHS_SHORT, DEFAULT_SETTINGS, DEFAULT_VISUAL, closeSheetMenus,

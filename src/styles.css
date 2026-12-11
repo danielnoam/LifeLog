@@ -3406,25 +3406,39 @@ details[open]::details-content {
 }
 .advanced > summary:hover { color: var(--text); }
 .advanced .hint { margin: 2px 0 10px; }
-.ovr { margin-bottom: 12px; }
-.ovr:last-child { margin-bottom: 0; }
-.ovr-head {
-  display: flex !important; align-items: center; gap: 8px;
-  margin-bottom: 6px !important; color: var(--text-dim); font-size: var(--fs-sm);
+/* One block per pinnable field (Dec 2026): its name above, as every other
+   field in the sheet, then the value with its pin beside it. An unpinned
+   value is what the sync last found, so it reads dimmer; typing in it pins
+   it (wireOverrideFields in app.js). */
+.ovr {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name name" "value pin" "hint hint";
+  align-items: center; column-gap: var(--space-8); row-gap: var(--space-6); margin-bottom: var(--space-12);
 }
+.ovr:last-child { margin-bottom: 0; }
+.modal .ovr .ovr-name { grid-area: name; margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.ovr > input, .ovr > .ovr-row { grid-area: value; }
+.ovr > .ovr-hint { grid-area: hint; margin: var(--space-4) 0 0; }
 .ovr input:not([type=checkbox]), .ovr select {
   display: block; width: 100%; background-color: var(--bg);
-  border: 1px solid var(--border); color: var(--text); padding: 10px 12px;
+  border: 1px solid var(--border); color: var(--text-dim); padding: 8px 10px;
   border-radius: var(--r-md); font-size: var(--fs-md);
 }
-/* An unticked field still shows what the sync last found, so you can see the
-   value you'd be pinning before you tick it — greyed out to make clear it
-   isn't yours yet and isn't being saved. */
-.ovr input:disabled, .ovr select:disabled { color: var(--text-faint); opacity: 1; }
-#fStartYear:disabled { color: var(--text-faint); opacity: .6; }
+.ovr.is-pinned input:not([type=checkbox]), .ovr.is-pinned select { color: var(--text); border-color: var(--accent); }
+.modal .ovr .ovr-pin {
+  grid-area: pin; align-self: start; margin: 0; position: relative;
+  width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text-faint); cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.ovr-pin input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.modal .ovr .ovr-pin:hover { color: var(--text); }
+.modal .ovr .ovr-pin:has(input:checked) { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-on-accent); }
+.ovr-pin:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .modal .ovr .ovr-pin { transition: none; } }
 .ovr-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.ovr-row input { flex: 1 1 60%; min-width: 0; }
-.ovr-row select { flex: 1 1 40%; min-width: 0; }
+.ovr-row input { flex: 1 1 8rem; min-width: 0; }
+.ovr-row select { flex: 0 1 auto; width: auto; min-width: 0; }
 .ovr .hint code { font-size: var(--fs-2xs); background: var(--bg-elev-2); padding: 1px 4px; border-radius: var(--r-xs); white-space: nowrap; }
 /* The Steam App ID field while it's living in the Advanced panel rather than
    up in the form (see updateSyncBtnVisibility) — ruled off from the pins
@@ -3648,6 +3662,8 @@ html.native, html.native body { overscroll-behavior-y: none; }
   html:not(.force-pc) .link-offer .btn { min-height: 44px; }
   html:not(.force-pc) .add-menu button { min-height: 44px; }
   html:not(.force-pc) .modal label input:not([type=checkbox]):not([type=color]), html:not(.force-pc) .modal label select { min-height: 44px; font-size: var(--fs-lg); }
+  html:not(.force-pc) .ovr input:not([type=checkbox]), html:not(.force-pc) .ovr select { min-height: 44px; font-size: var(--fs-lg); }
+  html:not(.force-pc) .modal .ovr .ovr-pin { width: 44px; height: 44px; }
   html:not(.force-pc) .modal label textarea { font-size: var(--fs-lg); }
 
   /* Persistent bottom nav — every view is one tap away instead of two
@@ -3813,6 +3829,8 @@ html.force-mobile .settings-corner .btn-icon { min-height: 44px; min-width: 44px
 html.force-mobile .link-offer .btn { min-height: 44px; }
 html.force-mobile .add-menu button { min-height: 44px; }
 html.force-mobile .modal label input:not([type=checkbox]):not([type=color]), html.force-mobile .modal label select { min-height: 44px; font-size: var(--fs-lg); }
+html.force-mobile .ovr input:not([type=checkbox]), html.force-mobile .ovr select { min-height: 44px; font-size: var(--fs-lg); }
+html.force-mobile .modal .ovr .ovr-pin { width: 44px; height: 44px; }
 html.force-mobile .modal label textarea { font-size: var(--fs-lg); }
 
 html.force-mobile .topbar-bottom {
@@ -4066,7 +4084,6 @@ html.force-mobile .view-options-overlay[hidden] > .modal { translate: 0 100%; }
 /* Not the row's 60%-wide text input — a tickbox is its own size. */
 .ovr-row .ovr-check input { margin: 0; flex: 0 0 auto; min-width: 0; width: auto; }
 .ovr-row .ovr-check { flex: 0 0 auto; }
-.ovr-row .ovr-check:has(input:disabled) { opacity: .5; }
 
 
 /* ---------- year recap ---------- */
