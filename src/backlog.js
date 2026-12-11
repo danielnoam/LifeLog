@@ -13,7 +13,7 @@
   const ico = (n, c) => window.LifeLogIcons.svg(n, c);
   // Settings → Dates (0.301.0). Under Node nothing loaded dates.js.
   const Dates = () => window.LifeLogDates || require("./dates.js");
-  const { localDay, today: todayStr } = Dates();
+  const { localDay, isRealDay, today: todayStr } = Dates();
 
   let state, $, el, uid, toast, persist, render, renderLazySections, groupBy, colorOf,
     emptyState, emptyCoverEl, placeCatChip, coverEl, setSheetCover, bulkActionBar, bulkCheckbox, toggleBulkItem,
@@ -25,7 +25,7 @@
     categoryShows, authorOf, titleWithAuthor, setAuthorField, fillAuthor, clearSyncedAuthor,
     pinnedAuthor, saveAuthor, wireAuthorField,
     renderMediaLinks, isOverridden, sanitizeOverrides, keepUnknown,
-    initOverrideFields, refreshOverrideFields, pushOverrideValues, readOverrideChecks, sanitizeGameInfo, seedGameInfo, paintGameInfo, saveGameInfo,
+    initOverrideFields, refreshOverrideFields, wireOverrideFields, pushOverrideValues, readOverrideChecks, sanitizeGameInfo, seedGameInfo, paintGameInfo, saveGameInfo,
     loadBacklogPrices, backlogPriceOf, priceEpoch, applySteamAppId,
     backfillUpdatedAt, saveVisualSettings, MONTHS_SHORT, MEDIA_SOURCE_LABELS,
     DEFAULT_SETTINGS, DEFAULT_VISUAL, closeSheetMenus;
@@ -46,7 +46,7 @@
       categoryShows, authorOf, titleWithAuthor, setAuthorField, fillAuthor, clearSyncedAuthor,
       pinnedAuthor, saveAuthor, wireAuthorField,
       renderMediaLinks, isOverridden, sanitizeOverrides, keepUnknown,
-    initOverrideFields, refreshOverrideFields, pushOverrideValues, readOverrideChecks, sanitizeGameInfo, seedGameInfo, paintGameInfo, saveGameInfo,
+    initOverrideFields, refreshOverrideFields, wireOverrideFields, pushOverrideValues, readOverrideChecks, sanitizeGameInfo, seedGameInfo, paintGameInfo, saveGameInfo,
     loadBacklogPrices, backlogPriceOf, priceEpoch, applySteamAppId,
       backfillUpdatedAt, saveVisualSettings, MONTHS_SHORT, MEDIA_SOURCE_LABELS,
       DEFAULT_SETTINGS, DEFAULT_VISUAL, closeSheetMenus } = ctx);
@@ -3502,6 +3502,7 @@
     updatePriorityBtn();
     $("#bBought").checked = editing ? !!item.bought : false;
     $("#bStarted").checked = editing ? isStarted(item) : !!(opts && opts.started);
+    $("#bStartDate").value = editing && isStarted(item) ? item.startedAt : "";
     updateStartedBtn();
     updateBoughtBtn();
     $("#bDropped").checked = editing ? !!item.dropped : false;
@@ -3626,6 +3627,12 @@
     btn.title = on ? i18n.t("In progress — click to put it back in the backlog") : i18n.t("Start — move to In progress");
     btn.setAttribute("aria-label", btn.title);
     btn.setAttribute("aria-pressed", String(on));
+    // The day it was started, shown only while it's in progress; starting
+    // it here fills in today, which you can move back.
+    const start = $("#bStartDate");
+    if (on && !start.value) start.value = localDay();
+    start.max = localDay();
+    $("#bStartWrap").hidden = !on;
   }
   function toggleStarted() {
     $("#bStarted").checked = !$("#bStarted").checked;
@@ -3661,6 +3668,8 @@
     const bought = $("#bBought").checked;
     const dropped = $("#bDropped").checked;
     const started = $("#bStarted").checked;
+    const startedOn = started && isRealDay($("#bStartDate").value) ? $("#bStartDate").value : "";
+    if (startedOn > localDay()) { toast(i18n.t("The start can't be in the future — pick today or earlier"), true); return false; }
     const progressText = $("#bProgressWrap").hidden ? null : $("#bProgress").value.trim();
     const progress = progressText === null ? null : Math.max(0, parseInt(progressText, 10) || 0);
     // A target for a game that isn't on Steam, or that's bought, has no
@@ -3689,9 +3698,9 @@
       if (wantsPriceAlert) b.priceAlert = priceAlert; else delete b.priceAlert;
       overrides = saveAuthor("b", b, overrides);
       if (overrides) b.overrides = overrides; else delete b.overrides;
-      // Keeps the day it was started when it's already going.
-      if (started && !isStarted(b)) { b.startedAt = localDay(); startedNow = true; }
-      else if (!started) delete b.startedAt;
+      if (started && !isStarted(b)) { b.startedAt = startedOn || localDay(); startedNow = true; }
+      else if (started) { if (startedOn) b.startedAt = startedOn; }
+      else delete b.startedAt;
       if (progress !== null && progress !== (+b.progress || 0)) {
         if (progress) b.progress = progress; else delete b.progress;
         b.progressAt = new Date().toISOString();
@@ -3715,7 +3724,7 @@
       if (wantsPriceAlert) item.priceAlert = priceAlert;
       overrides = saveAuthor("b", item, overrides);
       if (overrides) item.overrides = overrides;
-      if (started) { item.startedAt = localDay(); startedNow = true; }
+      if (started) { item.startedAt = startedOn || localDay(); startedNow = true; }
       if (progress) { item.progress = progress; item.progressAt = new Date().toISOString(); }
       state.data.backlog.push(item);
     }
@@ -3826,7 +3835,7 @@
     $("#bSyncBtn").onclick = syncBacklogTitle;
     $("#bUnsyncBtn").onclick = unsyncBacklogItem;
     $("#bSteamAppId").oninput = () => applySteamAppId("b");
-    OVERRIDE_FIELDS.forEach((f) => { $(f.check).onchange = () => refreshOverrideFields(OVERRIDE_FIELDS); });
+    wireOverrideFields(OVERRIDE_FIELDS);
     // Live preview: a pinned cover URL is usually being pasted precisely
     // because the synced one was wrong, so show what you typed straight away
     // rather than only after a save-and-reopen.
