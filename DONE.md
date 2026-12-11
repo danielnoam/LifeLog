@@ -130,7 +130,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Discover card switch between a category's lists (RAWG or IGDB, NYT bestsellers or Hardcover), remembered per device (0.313.0)
 - Sync button shows matches from both sources as each answers (0.88.0, 0.99.3)
 - Season and book markers stripped before searching (0.48.0)
-- Advanced: keep my own value, set a Steam App ID by hand (0.100.0, 0.111.0); one row per field with a pin, typing pins it (unreleased)
+- Advanced: keep my own value, set a Steam App ID by hand (0.100.0, 0.111.0); one row per field with a pin, typing pins it, Steam App ID only for games (unreleased)
 - Release dates re-checked, keeping up with airing shows (0.98.0, 0.265.0)
 - Re-checked again on the day an episode or a release is due, and the day after (0.271.0)
 - Source choices and API keys sync between devices (0.16.0, 0.17.0)

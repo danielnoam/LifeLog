@@ -7,12 +7,12 @@ const { check, done } = tally();
 const pad = (n) => String(n).padStart(2, "0");
 const day = (off) => { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
 const SEED = {
-  categories: [{ id: "g", name: "Games", color: "#5b8cff" }],
+  categories: [{ id: "g", name: "Games", color: "#5b8cff" }, { id: "k", name: "Books", color: "#3fb27f" }],
   entries: [{ id: "e1", title: "Hollow Lantern", category: "Games", year: 2026, month: 11, day: 20, date: "2026-11", length: "24 hrs", createdAt: "2026-11-20T00:00:00.000Z" }],
   backlog: [{ id: "b1", title: "Copper Skies", category: "Games", startedAt: day(-12), length: "40 hrs", createdAt: "2026-06-01T00:00:00.000Z" },
     { id: "b2", title: "Ember Road", category: "Games", createdAt: "2026-06-01T00:00:00.000Z" }],
   accomplishments: {}, notes: [], habits: [], todos: [], todoCategories: [], projects: [],
-  financeEntries: [], recurringExpenses: [], financeCategories: [], settings: {},
+  financeEntries: [], recurringExpenses: [], financeCategories: [], settings: { mediaCategorySources: { Games: "rawg", Books: "openlibrary" } },
 };
 
 (async () => {
@@ -58,6 +58,15 @@ const SEED = {
     await saveEntry();
     e = await item("entries", "e1");
     check("and saved, nothing is pinned" + at, !e.overrides, e);
+
+    // ---- the Steam App ID is for games only ----
+    await openEntry();
+    await page.waitForTimeout(200);
+    check("a games category offers the Steam App ID" + at, await page.evaluate(() => !document.getElementById("fSteamField").hidden));
+    await page.evaluate(() => { const c = document.getElementById("fCategory"); c.value = "Books"; c.dispatchEvent(new Event("change")); });
+    check("another category doesn't" + at, await page.evaluate(() => document.getElementById("fSteamField").hidden));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
 
     // ---- an in-progress item's start date ----
     await openItem("b1");
