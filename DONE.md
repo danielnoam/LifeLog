@@ -13,6 +13,7 @@ Every release that adds a feature adds its line here in the same commit.
 
 - Settings → About → Unreleased builds (Android, Windows): the update bar also offers the newest build of main, served from the site's unreleased/, never the Releases page (0.322.0); on Windows it updates itself and restarts instead of opening the zip (0.328.0)
 - English and Hebrew, picked in Settings → Appearance → Language (System follows the device): the whole app in gender-neutral Hebrew, right to left, with dates and numbers in the language; titles and names stay as typed; the Android widget picker and widget buttons too (0.319.0, widgets 0.323.0)
+- The + menu fits a short phone screen: it stops under the top bar, scrolls, and opens on the current tab's items (next release)
 - Five tabs: Home, and Notebook, Timeline, Backlog, Ledger, each with modes (0.126.0, Home 0.306.0; Travel taken out 0.316.0)
 - Home in the middle of the bar, where a fresh start opens: In progress covers, Coming up for two weeks (releases and episodes known to the day, recurring charges, habits left), a synced scratchpad with Make a note, notes pinned from a note's ⋯ menu; sections ordered and hidden under View (0.306.0)
 - On a computer, Home sections next to each other (Coming up, Scratchpad, Pinned notes) share one row, two or three across (0.307.0)

@@ -674,7 +674,7 @@ body.modal-open .activity-pill { visibility: hidden; }
    1px under the bar (z 20/40, above every sticky header) closes it; the
    bar's border still draws on top. */
 :root { --sticky-top: calc(var(--topbar-h, 0px) - 1px); }
-.fab-wrap { position: fixed; inset-inline-end: 24px; bottom: 24px; z-index: 35; }
+.fab-wrap { --fab-bottom: 24px; position: fixed; inset-inline-end: 24px; bottom: var(--fab-bottom); z-index: 35; }
 /* .btn.fab: .btn comes later in this file and, at equal weight, was taking
    the radius, padding and font size back — a rounded square with a 13px +. */
 .btn.fab {
@@ -787,10 +787,20 @@ body.modal-open .activity-pill { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .dd-pop, .dd-scrim, .dd-sheet, .dd-layer.is-leaving .dd-pop, .dd-scrim.is-leaving, .dd-scrim.is-leaving .dd-sheet { animation: none; } }
 
 .add-menu { position: absolute; inset-inline-end: 0; bottom: calc(100% + 10px); }
+/* Every tab's group, 44px a row on a phone, is taller than a short phone
+   has room for between the + and the top bar, which sits above it (40 vs
+   35) and covered the Notebook's items. So the menu stops 16px under the
+   top bar and scrolls; app.js opens it on the current tab's group. The
+   space below it is the + button's offset (--fab-bottom), its 52px and
+   the 10px gap above. */
+.add-menu {
+  max-height: calc(100dvh - var(--topbar-h, 0px) - var(--fab-bottom, 24px) - 52px - 10px - 16px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
 /* One group per tab, the way the Ledger's two items used to sit apart: a
    small heading with the tab's name, then what you can add there. A rule
    above every group that has a visible one before it. */
-.add-group { display: flex; flex-direction: column; }
+.add-group { display: flex; flex-direction: column; flex-shrink: 0; }
 .add-group[hidden] { display: none; }
 .add-group:not([hidden]) ~ .add-group:not([hidden]) { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 .add-head {
@@ -3750,7 +3760,7 @@ html.native, html.native body { overscroll-behavior-y: none; }
   }
   html:not(.force-pc) .jump-item.is-active { color: var(--accent); transform: none; cursor: default; }
 
-  html:not(.force-pc) .fab-wrap { inset-inline-end: 16px; bottom: calc(var(--bottombar-h, 88px) + 12px); }
+  html:not(.force-pc) .fab-wrap { --fab-bottom: calc(var(--bottombar-h, 88px) + 12px); inset-inline-end: 16px; }
   html:not(.force-pc) .notice-stack {
     inset-inline-start: 16px; inset-inline-end: auto; transform: none; align-items: flex-start; max-width: calc(100vw - 108px);
     bottom: calc(var(--bottombar-h, 88px) + 20px + var(--bulkbar-h, 0px));
@@ -3870,7 +3880,7 @@ html.force-mobile .jump-item.is-active { color: var(--accent); transform: none; 
   html.force-mobile .jump-nav, html.force-mobile .jump-item { transition: none; }
 }
 
-html.force-mobile .fab-wrap { inset-inline-end: 16px; bottom: calc(var(--bottombar-h, 88px) + 12px); }
+html.force-mobile .fab-wrap { --fab-bottom: calc(var(--bottombar-h, 88px) + 12px); inset-inline-end: 16px; }
 html.force-mobile .notice-stack {
   inset-inline-start: 16px; inset-inline-end: auto; transform: none; align-items: flex-start; max-width: calc(100vw - 108px);
   bottom: calc(var(--bottombar-h, 88px) + 20px + var(--bulkbar-h, 0px));
