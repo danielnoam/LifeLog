@@ -3440,12 +3440,10 @@ details[open]::details-content {
 .ovr-row input { flex: 1 1 8rem; min-width: 0; }
 .ovr-row select { flex: 0 1 auto; width: auto; min-width: 0; }
 .ovr .hint code { font-size: var(--fs-2xs); background: var(--bg-elev-2); padding: 1px 4px; border-radius: var(--r-xs); white-space: nowrap; }
-/* The Steam App ID field while it's living in the Advanced panel rather than
-   up in the form (see updateSyncBtnVisibility) — ruled off from the pins
-   above it, which are a different kind of control. */
-.advanced .steam-field {
-  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
-}
+/* The Steam App ID while it's in the Advanced panel (see
+   updateSyncBtnVisibility): one more field under the pins, no rule. */
+.advanced .steam-field { margin-top: var(--space-12); }
+.advanced .steam-field label { margin-bottom: 0; }
 .modal .gh-fields > * + *, .modal .gh-advanced > * + *, .modal .gh-advanced[open] > summary { border-top: 1px solid var(--border); }
 .modal .gh-advanced > summary.sitem { list-style: none; cursor: pointer; color: var(--text-dim); font-weight: 450; }
 .gh-advanced > summary::-webkit-details-marker { display: none; }

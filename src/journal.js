@@ -1707,8 +1707,13 @@
     if (!steamField) return;
     const slot = $("#" + prefix + (isSteam ? "SteamTop" : "SteamAdv"));
     if (slot && steamField.parentNode !== slot) slot.appendChild(steamField);
-    steamField.hidden = false;
+    // Only for games (Dec 2026): a category whose source finds games, or an
+    // item that's already a Steam app, so an ID set by hand still shows.
+    const source = (state.data.settings.mediaCategorySources || {})[category] || "";
+    const media = $("#" + prefix + "MediaSource");
+    steamField.hidden = !(GAME_SOURCE_RE.test(source) || (media && media.value === "steam"));
   }
+  const GAME_SOURCE_RE = /^(steam|rawg|igdb|steamgriddb)(-steam-gg)?$/;
 
   // An entry has no release date of its own — it's dated by when you
   // finished the thing, which you set by hand and no sync ever touches — so

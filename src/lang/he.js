@@ -3185,6 +3185,5 @@ Keel.i18n.strings("he", {
   "Pin: keep your own value": "נעיצה: שמירת הערך שהוזן",
   "Release status": "מצב היציאה",
   "· blank is TBA": "· ריק פירושו טרם נקבע",
-  "From the store URL:": "מכתובת דף החנות:",
   "The start can't be in the future — pick today or earlier": "ההתחלה לא יכולה להיות בעתיד — יש לבחור היום או תאריך מוקדם יותר",
 });
