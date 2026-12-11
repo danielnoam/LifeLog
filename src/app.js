@@ -5214,6 +5214,12 @@
       e.stopPropagation();
       syncAddMenu();
       addMenu.hidden = !addMenu.hidden;
+      // On a short phone the menu scrolls (.add-menu in styles.css): open it
+      // on this tab's own group, the one you most likely came to add to.
+      if (!addMenu.hidden) {
+        const group = addMenu.querySelector(`.add-group[data-view="${state.view}"]:not([hidden])`);
+        addMenu.scrollTop = group ? group.offsetTop - 6 : 0;
+      }
     };
     addMenu.querySelectorAll("button").forEach((b) => b.onclick = () => {
       closeAddMenu();

@@ -18,7 +18,7 @@
     "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"
   ],
   "always": [
-    "a11y", "activity", "bootcache", "btnaudit", "bulkselect", "contextmenu",
+    "a11y", "activity", "addmenu", "bootcache", "btnaudit", "bulkselect", "contextmenu",
     "dropdowns", "everymode", "focuskeep", "ghlarge", "hiddenaudit", "home", "modeswipe",
     "pollpeek", "motion", "press", "realloop", "savecoalesce", "search", "selectjump", "synctoast", "tabtoggle", "topbarsize"
   ],
