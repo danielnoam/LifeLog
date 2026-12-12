@@ -1067,12 +1067,16 @@
     return (whole ? String(whole) : "") + (halves % 2 ? "½" : "") + " hrs";
   }
 
+  // When Steam last answered 429, so a caller walking many games can slow
+  // down from then on instead of pausing before every one of them.
+  let steamLimitedAt = 0;
   async function fetchSteamAppDetails(appId, proxyUrl, retries, attempt) {
     if (!appId || !proxyUrl) return null;
     retries = retries || 0;
     attempt = attempt || 0;
     try {
       const res = await get(proxyUrl + "/steam-appdetails/" + encodeURIComponent(appId));
+      if (res.status === 429) steamLimitedAt = Date.now();
       if (res.status === 429 && attempt < retries) {
         await sleep(1500 * (attempt + 1));
         return fetchSteamAppDetails(appId, proxyUrl, retries, attempt + 1);
@@ -2053,6 +2057,7 @@
     async fetchSteamAppDetails(appId, proxyUrl, retries) {
       return fetchSteamAppDetails(appId, proxyUrl, retries);
     },
+    steamLimitedAt: () => steamLimitedAt,
     async fetchAniListLists(userName, type, token) {
       lastError = "";
       return fetchAniListLists(userName, type, token);

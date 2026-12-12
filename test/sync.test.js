@@ -38,12 +38,15 @@ global.window.LifeLogSync.init({
   DEFAULT_SETTINGS: { steam: {}, anilist: {}, mediaKeys: {} },
   isOverridden: (item, key) => !!(item && item.overrides && item.overrides[key]),
   buildImportItems: noop, reviewAndImport: noop,
+  // io.js's, minus the Advanced pins (test/io.test.js covers the real one).
+  importItemIncomplete: (b, kind, keys) => keys.some((k) => b[k] == null || b[k] === "" || (Array.isArray(b[k]) && !b[k].length)),
   setBacklogCover: noop, setEntryCover: noop,
 });
 
 const {
   needsReleaseRecheck, applyItemRelease, isUnresolvedSteamItem,
   steamGameNeedsInfo, steamGameNeedsRawgInfo, ownedToEntry,
+  steamWishlistItemNeedsLookup, steamLookupFresh,
 } = global.window.LifeLogSync;
 
 function shift(days) {
@@ -389,4 +392,25 @@ test("applyItemRelease moves the counts along and finishes a show", () => {
   });
 }
 
+
+// ---------- the wishlist's repeat lookups ----------
+test("a wishlisted game with a name, cover, blurb and release isn't looked up again, whatever else it lacks", () => {
+  const done = linked({ coverUrl: "x.jpg", summary: "A blurb.", releaseStatus: "upcoming" });
+  assert.strictEqual(steamWishlistItemNeedsLookup(done), false);
+  assert.strictEqual(steamWishlistItemNeedsLookup({ ...done, summary: "" }), true);
+  assert.strictEqual(steamWishlistItemNeedsLookup({ ...done, releaseStatus: "" }), true);
+  assert.strictEqual(steamWishlistItemNeedsLookup({ ...done, releaseStatus: "", releaseDate: "2027-03" }), false);
+  assert.strictEqual(steamWishlistItemNeedsLookup({ ...done, title: "Steam app 892970" }), true);
+});
+
+test("a stored lookup holds a month for a released game and a week for one still to come", () => {
+  const ago = (days) => Date.now() - days * 24 * 60 * 60 * 1000;
+  const out = { info: { name: "X", release: { releaseStatus: "released" } } };
+  const ahead = { info: { name: "X", release: { releaseStatus: "upcoming" } } };
+  assert.strictEqual(steamLookupFresh({ ...out, at: ago(20) }), true);
+  assert.strictEqual(steamLookupFresh({ ...out, at: ago(31) }), false);
+  assert.strictEqual(steamLookupFresh({ ...ahead, at: ago(5) }), true);
+  assert.strictEqual(steamLookupFresh({ ...ahead, at: ago(8) }), false);
+  assert.strictEqual(steamLookupFresh(null), false);
+});
 console.log(`\n${passed} test(s) passed.`);

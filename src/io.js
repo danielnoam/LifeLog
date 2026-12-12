@@ -356,8 +356,13 @@
   // Whether a local item is missing anything an import could fill. Asked
   // before a source spends a slow per-item lookup on something it already
   // has: a complete item has nothing to gain, an incomplete one might.
-  function importItemIncomplete(target, kind) {
+  // `keys` narrows it to the fields one source can actually fill: asking
+  // about all of them made a Steam wishlist game that will never get genres
+  // or a rating look unfinished forever, and looked up again on every sync.
+  function importItemIncomplete(target, kind, keys) {
+    const only = keys ? new Set(keys) : null;
     return (IMPORT_FILLABLE[kind || "backlog"] || []).some(([key]) => {
+      if (only && !only.has(key)) return false;
       if (!isEmptyField(target[key])) return false;
       if (isOverridden && isOverridden(target, overrideKeyFor(key))) return false;
       if (FIELD_PAIR[key] && !isEmptyField(target[FIELD_PAIR[key]])) return false;
