@@ -29,6 +29,7 @@ function load() {
   const Merge = src("merge.js");
   src("markdown.js");
   src("finance.js");
+  src("media.js"); // titleKey: the merge matches titles as the app does
   src("journal.js");
   src("backlog.js");
   src("tags.js");

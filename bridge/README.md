@@ -101,7 +101,7 @@ base64, kept beside the data like the app's), `lifelog_set_scratchpad`,
 `lifelog_update_buy`, `lifelog_delete_buy`, `lifelog_add_habit`, `lifelog_add_recurring`,
 `lifelog_make_bill_recurring`, `lifelog_dismiss_bill_suggestion`,
 `lifelog_unskip_import`,
-`lifelog_add_category`, `lifelog_delete_category`,
+`lifelog_add_category`, `lifelog_delete_category`, `lifelog_merge_categories`,
 `lifelog_add_subcategory`, `lifelog_rename_subcategory`,
 `lifelog_delete_subcategory`, `lifelog_batch` (several
 changes saved, and undone, as one), `lifelog_undo`.

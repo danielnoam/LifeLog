@@ -1090,6 +1090,27 @@ test("deleting a category moves its items as the app does, and undo puts it all 
   assert.strictEqual(data().notes.find((n) => n.id === "no1").category, "Ideas");
 });
 
+test("merging a timeline category moves its items, combines the duplicates and can be undone", async () => {
+  reset();
+  await ok("lifelog_add_category", { kind: "timeline", name: "Game" });
+  await ok("lifelog_add_backlog_item", { title: "OUTER WILDS™", category: "Game", notes: "From Steam" });
+  await ok("lifelog_add_backlog_item", { title: "Tunic", category: "Game" });
+  const r = await ok("lifelog_merge_categories", { from: "Game", into: "Games" });
+  assert.match(r, /Merged "Game" into "Games": 1 item moved\. 1 duplicate combined/);
+  let d = data();
+  assert.ok(!d.categories.some((c) => c.name === "Game"));
+  const wilds = d.backlog.filter((b) => /outer wilds/i.test(b.title));
+  assert.strictEqual(wilds.length, 1);
+  assert.strictEqual(wilds[0].id, "b1", "the one already there stays");
+  assert.strictEqual(wilds[0].notes, "From Steam", "and takes what it lacked");
+  assert.strictEqual(d.backlog.find((b) => b.title === "Tunic").category, "Games");
+  await ok("lifelog_undo", {});
+  d = data();
+  assert.ok(d.categories.some((c) => c.name === "Game"));
+  assert.strictEqual(d.backlog.filter((b) => /outer wilds/i.test(b.title)).length, 2);
+  await refused("lifelog_merge_categories", { from: "Games", into: "games" }, /same category/);
+});
+
 test("search matches every word in any order, narrows by collection and category, and shows subcategories", async () => {
   reset();
   await ok("lifelog_add_subcategory", { category: "Food", name: "Cafés" });

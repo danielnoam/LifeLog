@@ -5445,7 +5445,7 @@
           if (inSearch) $("#search").blur();
           return;
         }
-        Journal.closeEntryModal(); Journal.closeAchModal(); Journal.cancelCategoryModal(); Backlog.closeBacklogModal();
+        Journal.closeEntryModal(); Journal.closeAchModal(); Journal.cancelCategoryModal(); Journal.closeCategoryMerge(); Backlog.closeBacklogModal();
         Backlog.closePickModal(); Backlog.closeOutTodaySheet(); Journal.closeEventSheet();
         Finance.closeFinanceModal(); Finance.closeRecurringModal(); Finance.closeChangePlanModal();
         Finance.closePauseModal(); Finance.cancelFinanceCatModal();

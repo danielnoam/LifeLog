@@ -1896,6 +1896,7 @@ img.cover-loading { opacity: 0; }
   }
   html:not(.force-pc) .picker-group { padding-inline-start: var(--space-16); padding-inline-end: var(--space-16); }
   html:not(.force-pc) .picker-editor { grid-template-columns: 1fr; }
+  html:not(.force-pc) .cat-merge-choice .seg-btn { min-height: 44px; }
   html:not(.force-pc) .picker-buckets .cat-chip, html:not(.force-pc) .picker-filter-row, html:not(.force-pc) .picker-rail .toggle-label, html:not(.force-pc) .picker-rail .picker-threshold { min-height: 44px; }
   html:not(.force-pc) .todo-section-fold, html:not(.force-pc) .todo-section-add { min-height: 44px; }
   html:not(.force-pc) .todo-section-add { width: 44px; }
@@ -1961,6 +1962,7 @@ html.force-mobile .picker-row input[type=checkbox] { width: 20px; height: 20px; 
 html.force-mobile .picker-row .ecat, html.force-mobile .picker-row .fdate { display: none; }
 html.force-mobile .picker-group { padding-inline-start: var(--space-16); padding-inline-end: var(--space-16); }
 html.force-mobile .picker-editor { grid-template-columns: 1fr; }
+html.force-mobile .cat-merge-choice .seg-btn { min-height: 44px; }
 html.force-mobile .picker-buckets .cat-chip, html.force-mobile .picker-filter-row, html.force-mobile .picker-rail .toggle-label, html.force-mobile .picker-rail .picker-threshold { min-height: 44px; }
 html.force-mobile .todo-section-fold, html.force-mobile .todo-section-add { min-height: 44px; }
 html.force-mobile .todo-section-add { width: 44px; }
@@ -3481,6 +3483,9 @@ details[open]::details-content {
 .cat-shows { border: 0; padding: 0; margin: 0 0 var(--space-4); min-width: 0; }
 .cat-shows legend { padding: 0; margin-bottom: var(--space-4); font-size: var(--fs-sm); color: var(--text-dim); }
 .modal .cat-shows .toggle-label { min-height: 44px; margin: 0; font-size: var(--fs-md); }
+.cat-merge-dups { margin: 0 0 var(--space-12); padding-inline-start: var(--space-20); color: var(--text-dim); font-size: var(--fs-sm); }
+.cat-merge-row { margin: 0 0 var(--space-12); }
+.cat-merge-choice { margin-bottom: var(--space-4); }
 /* A toggle on its own line (Been there, A collection): the row is the target. */
 #placeVisited, #noteCatCollection { position: relative; }
 #placeVisited::after, #noteCatCollection::after { content: ""; position: absolute; inset: -14px -8px -14px -12px; }

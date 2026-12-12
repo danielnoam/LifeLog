@@ -2132,6 +2132,7 @@
       uses.hidden = false;
     } else uses.hidden = true;
     $("#deleteCatBtn").hidden = !editing;
+    $("#mergeCatBtn").hidden = !editing || state.data.categories.length < 2;
     $("#catModal").hidden = false;
   }
   function closeCategoryModal() { $("#catModal").hidden = true; }
@@ -2216,11 +2217,17 @@
     steam: ["wishlistCategory"], anilist: ["animeCategory", "mangaCategory"],
     stremio: ["movieCategory", "showCategory"], hardcover: ["category"],
   };
-  function moveCategorySources(data, from, to) {
+  // `keepTarget`: a merge, where the category taken into already has its
+  // own lookup source, which stays.
+  function moveCategorySources(data, from, to, keepTarget) {
     const moved = [];
     for (const key of ["mediaCategorySources", "mediaCategoryFallbackSources"]) {
       const map = data.settings && data.settings[key];
-      if (map && from in map) { map[to] = map[from]; delete map[from]; moved.push(key); }
+      if (map && from in map) {
+        if (!(keepTarget && map[to])) map[to] = map[from];
+        delete map[from];
+        moved.push(key);
+      }
     }
     for (const [key, fields] of Object.entries(CONNECTION_CATEGORIES)) {
       const cfg = data.settings && data.settings[key];
@@ -2230,6 +2237,140 @@
       if (hit) moved.push(key);
     }
     return moved;
+  }
+
+  // ---------- merging one category into another (Dec 2026) ----------
+  // A Steam sync once made "Games" beside "Game"; merging is how the two
+  // become one again. Its items move into the other category. One that's
+  // already there under the same title (loosely, as imports match: media.js
+  // titleKey) is a duplicate, and the merge either combines the two (the one
+  // already there stays and takes whatever it was missing from the other,
+  // which goes) or keeps both.
+  const looseTitle = (t) => {
+    const M = typeof window === "object" && window.LifeLogMedia;
+    return (M && M.titleKey && M.titleKey(t)) || String(t || "").trim().toLowerCase();
+  };
+  const backlogMatchKey = (b) => looseTitle(b.title);
+  const entryMatchKey = (e) => looseTitle(e.title) + "|" + (+e.year || 0) + "|" + (+e.month || 0);
+  function categoryMergePlan(data, from, to) {
+    const index = (list, key) => {
+      const m = new Map();
+      for (const x of list || []) if (x.category === to && !m.has(key(x))) m.set(key(x), x);
+      return m;
+    };
+    const backlogThere = index(data.backlog, backlogMatchKey), entriesThere = index(data.entries, entryMatchKey);
+    const moving = [], dups = [];
+    for (const [kind, list, there, key] of [["backlog", data.backlog, backlogThere, backlogMatchKey], ["entry", data.entries, entriesThere, entryMatchKey]]) {
+      for (const x of list || []) {
+        if (x.category !== from) continue;
+        moving.push(x);
+        const into = there.get(key(x));
+        if (into) dups.push({ kind, item: x, into });
+      }
+    }
+    return { moving, dups };
+  }
+  const MERGE_KEEPS = new Set(["id", "category", "createdAt", "updatedAt"]);
+  const emptyValue = (v) => v == null || v === "" || (Array.isArray(v) && !v.length)
+    || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  // What `from` has that `into` lacks, copied over; returns the keys.
+  function fillMissing(into, from) {
+    const filled = [];
+    for (const k of Object.keys(from)) {
+      if (MERGE_KEEPS.has(k) || emptyValue(from[k]) || !emptyValue(into[k])) continue;
+      into[k] = JSON.parse(JSON.stringify(from[k]));
+      filled.push(k);
+    }
+    return filled;
+  }
+  // Does the merge on `data`. Returns what it did, ids included, so the
+  // bridge can say what it touched.
+  function mergeCategory(data, from, to, combine) {
+    if (!from || !to || from === to) return null;
+    const { moving, dups } = categoryMergePlan(data, from, to);
+    const removed = { backlog: new Set(), entry: new Set() };
+    const filled = [];
+    if (combine) {
+      for (const d of dups) {
+        if (fillMissing(d.into, d.item).length) filled.push([d.kind, d.into.id]);
+        removed[d.kind].add(d.item.id);
+      }
+      data.backlog = (data.backlog || []).filter((b) => !removed.backlog.has(b.id));
+      data.entries = (data.entries || []).filter((e) => !removed.entry.has(e.id));
+    }
+    renameCategory(data, from, to);
+    const settings = moveCategorySources(data, from, to, true);
+    const cat = (data.categories || []).find((c) => c.name === from);
+    data.categories = (data.categories || []).filter((c) => c.name !== from);
+    return {
+      category: cat || null,
+      moved: moving.filter((x) => !removed.backlog.has(x.id) && !removed.entry.has(x.id)).map((x) => [data.backlog.includes(x) ? "backlog" : "entries", x.id]),
+      removed: [...[...removed.backlog].map((id) => ["backlog", id]), ...[...removed.entry].map((id) => ["entries", id])],
+      filled: filled.map(([k, id]) => [k === "entry" ? "entries" : "backlog", id]),
+      dups: dups.length, settings,
+    };
+  }
+
+  // The sheet: pick where it goes, see what's already there, choose.
+  function openCategoryMerge() {
+    const from = $("#catOrigName").value;
+    const others = state.data.categories.filter((c) => c.name !== from);
+    if (!from || !others.length) return;
+    const sel = $("#catMergeTarget");
+    sel.replaceChildren(...others.map((c) => { const o = el("option", null, c.name); o.value = c.name; return o; }));
+    // A near-namesake ("Games" for "Game") is the likely target.
+    const near = others.find((c) => looseTitle(c.name).replace(/s(\|\d+)$/, "$1") === looseTitle(from).replace(/s(\|\d+)$/, "$1"));
+    sel.value = (near || others[0]).name;
+    $("#catMergeTitle").textContent = i18n.t("Merge “{category}” into…", { category: from });
+    setMergeChoice(true);
+    renderCategoryMerge();
+    closeCategoryModal();
+    $("#catMergeModal").hidden = false;
+  }
+  function renderCategoryMerge() {
+    const from = $("#catOrigName").value, to = $("#catMergeTarget").value;
+    const { moving, dups } = categoryMergePlan(state.data, from, to);
+    $("#catMergeSummary").textContent = moving.length
+      ? i18n.tn(moving.length, "{n} item moves to “{category}”, and “{from}” goes", "{n} items move to “{category}”, and “{from}” goes", { category: to, from })
+      : i18n.t("Nothing is filed under “{from}” — it just goes", { from });
+    const box = $("#catMergeDups");
+    box.hidden = !dups.length;
+    if (!dups.length) return;
+    $("#catMergeDupsText").textContent = i18n.tn(dups.length, "{n} of them is already in “{category}”:", "{n} of them are already in “{category}”:", { category: to });
+    const list = $("#catMergeDupsList");
+    const SHOWN = 6;
+    list.replaceChildren(...dups.slice(0, SHOWN).map((d) => el("li", null, d.item.title)));
+    if (dups.length > SHOWN) list.appendChild(el("li", "muted", i18n.t("and {n} more", { n: dups.length - SHOWN })));
+  }
+  function setMergeChoice(combine) {
+    for (const [id, on] of [["#catMergeCombine", combine], ["#catMergeKeepBoth", !combine]]) {
+      $(id).classList.toggle("active", on);
+      $(id).setAttribute("aria-pressed", String(on));
+    }
+    $("#catMergeChoiceHint").textContent = combine
+      ? i18n.t("The one already there stays and takes whatever it was missing from the other, which goes")
+      : i18n.t("Both stay, side by side");
+  }
+  function closeCategoryMerge() { $("#catMergeModal").hidden = true; }
+  async function confirmCategoryMerge() {
+    const from = $("#catOrigName").value, to = $("#catMergeTarget").value;
+    const combine = $("#catMergeCombine").classList.contains("active");
+    const before = JSON.stringify({ categories: state.data.categories, entries: state.data.entries, backlog: state.data.backlog, settings: state.data.settings });
+    const done = mergeCategory(state.data, from, to, combine);
+    if (!done) return;
+    if (state.activeCats.has(from)) { state.activeCats.delete(from); state.activeCats.add(to); }
+    closeCategoryMerge();
+    rebuildColorMap(); buildCatFilter(); render();
+    await persist();
+    const n = done.moved.length + done.removed.length;
+    const msg = done.removed.length
+      ? i18n.tn(done.removed.length, "Merged into “{category}” — {n} duplicate combined", "Merged into “{category}” — {n} duplicates combined", { category: to })
+      : i18n.tn(n, "Merged into “{category}” — {n} item moved", "Merged into “{category}” — {n} items moved", { category: to });
+    toast(msg, false, { label: i18n.t("Undo"), onClick: async () => {
+      Object.assign(state.data, JSON.parse(before));
+      rebuildColorMap(); buildCatFilter(); render();
+      await persist();
+    } });
   }
 
   function deleteCurrentCategory() {
@@ -2407,6 +2548,12 @@
     $("#cancelCatBtn").onclick = cancelCategoryModal;
     $("#catForm").onsubmit = saveCategoryFromForm;
     $("#deleteCatBtn").onclick = deleteCurrentCategory;
+    $("#mergeCatBtn").onclick = openCategoryMerge;
+    $("#catMergeTarget").onchange = renderCategoryMerge;
+    $("#catMergeCombine").onclick = () => setMergeChoice(true);
+    $("#catMergeKeepBoth").onclick = () => setMergeChoice(false);
+    $("#cancelCatMergeBtn").onclick = closeCategoryMerge;
+    $("#confirmCatMergeBtn").onclick = confirmCategoryMerge;
   }
 
   window.LifeLogJournal = {
@@ -2443,7 +2590,7 @@
     setEntryCover, // app.js's applySteamAppId repaints the entry cover through this
     // data lifecycle (app.js's normalize)
     sanitizeEntry,
-    renameCategory, moveCategorySources,
+    renameCategory, moveCategorySources, categoryMergePlan, mergeCategory, closeCategoryMerge,
     // display order within a month (test/journal.test.js)
     byNewestAdded,
     // pure helpers (exported for test/journal.test.js)

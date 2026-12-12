@@ -3600,6 +3600,32 @@ const TOOLS = [
     },
   },
   {
+    name: "lifelog_merge_categories",
+    description: "Merge one timeline category into another, as Edit category → Merge into… does in the app: its entries and backlog items move into the other, and it goes. An item already in the other under the same title (case, punctuation and ™ ignored; an entry also by year and month) is a duplicate: combine (default) keeps the one already there, fills in whatever it lacked from the other and removes the other; keep_both leaves both. Undoable with lifelog_undo.",
+    destructive: true,
+    input: {
+      from: S.str("The category that goes"), into: S.str("The category its items move into"),
+      duplicates: S.str("What to do with duplicates", { enum: ["combine", "keep_both"] }),
+    },
+    required: ["from", "into"],
+    async run(a) {
+      return change(`merge timeline category "${a.from}" into "${a.into}"`, (d) => {
+        const from = nameIn(d, "categories", a.from, "timeline category");
+        const into = nameIn(d, "categories", a.into, "timeline category");
+        if (from === into) fail("from and into are the same category.");
+        const done = Journal.mergeCategory(d, from, into, a.duplicates !== "keep_both");
+        const n = done.moved.length;
+        const dupText = !done.dups ? "" : a.duplicates === "keep_both"
+          ? ` ${done.dups} duplicate${done.dups === 1 ? " was" : "s were"} kept as both copies.`
+          : ` ${done.removed.length} duplicate${done.removed.length === 1 ? "" : "s"} combined into what was already there.`;
+        return {
+          text: `Merged "${from}" into "${into}": ${n} item${n === 1 ? "" : "s"} moved.${dupText}`,
+          touched: [...(done.category ? [["categories", done.category.id]] : []), ...done.moved, ...done.removed, ...done.filled, ...done.settings.map((k) => ["settings", k])],
+        };
+      });
+    },
+  },
+  {
     name: "lifelog_delete_category",
     description: "Delete a category or project, as the app does: a timeline or expense category's items move to Other; a note category's notes and boards are left uncategorised; a project's expenses stay, just no longer grouped. Undoable with lifelog_undo.",
     destructive: true,
