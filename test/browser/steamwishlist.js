@@ -3,7 +3,7 @@
 // every sync, because a game the sync added never got genres or (unreleased)
 // a rating, so it always counted as missing something; and a game skipped in
 // the review isn't in the backlog, so it was asked about every time too.
-const { chromium, BASE, tally } = require("./harness");
+const { chromium, BASE, tally, forgetCopy } = require("./harness");
 const { check, done } = tally();
 
 const PROXY = "https://fake-proxy.test";
@@ -67,6 +67,21 @@ const SEED = {
   asked.length = 0;
   await sync();
   check("a second sync asks Steam about nothing it already asked about", asked.length === 0, asked);
+
+  // A category that's gone (renamed before renames carried the setting
+  // along) is refused, not made again.
+  asked.length = 0;
+  await forgetCopy(page);
+  await page.evaluate((seed) => {
+    seed.settings.steam.wishlistCategory = "Old games";
+    localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
+  }, SEED);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
+  await page.waitForTimeout(300);
+  const cats = await page.evaluate(() => window.LifeLogStorage.cachedCopy().categories.map((c) => c.name));
+  check("a wishlist category that no longer exists stops the sync instead of making it again", asked.length === 0 && !cats.includes("Old games"), { asked, cats });
 
   check("no page errors", errs.length === 0, errs);
   await b.close();

@@ -1425,14 +1425,20 @@
     renderLetterboxdCategoryOptions();
     const sel = $("#steamWishlistCategory");
     if (!sel) return;
-    const current = state.data.settings.steam?.wishlistCategory || sel.value;
+    const current = state.data.settings.steam?.wishlistCategory || "";
+    const known = state.data.categories.some((c) => c.name === current);
     sel.innerHTML = "";
+    // With no category set, or one that's gone, the box says so rather than
+    // showing the first category as if it were chosen: picking that one
+    // then changed nothing, and the sync refused (or once, made the old one
+    // again).
+    if (!known) sel.appendChild(new Option(i18n.t("Pick a category to start"), ""));
     state.data.categories.forEach((cat) => {
       const opt = el("option", null, cat.name);
       opt.value = cat.name;
       sel.appendChild(opt);
     });
-    if (current && state.data.categories.some((c) => c.name === current)) sel.value = current;
+    sel.value = known ? current : "";
   }
 
   function showAniListTokenState(text) {

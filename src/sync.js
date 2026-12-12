@@ -589,7 +589,7 @@
       const steamId = (cfg.steamId || "").trim();
       const category = cfg.wishlistCategory || "";
       if (!proxyUrl || !steamId) return { error: i18n.t("Set your proxy URL and SteamID64 first") };
-      if (!category) return { error: i18n.t("Choose a category to import into first") };
+      if (!category || !state.data.categories.some((c) => c.name === category)) return { error: i18n.t("Choose a category to import into first") };
       return { ctx: { proxyUrl, steamId, category } };
     },
     async fetch(ctx, report, job) {
@@ -722,7 +722,7 @@
       const category = cfg.wishlistCategory || "";
       if (!proxyUrl || !steamId) return { error: i18n.t("Set your proxy URL and SteamID64 first") };
       if (!apiKey) return { error: i18n.t("Paste your Steam Web API key first — Steam only lists owned games with one") };
-      if (!category) return { error: i18n.t("Choose a category to import into first") };
+      if (!category || !state.data.categories.some((c) => c.name === category)) return { error: i18n.t("Choose a category to import into first") };
       return { ctx: { proxyUrl, steamId, apiKey, category } };
     },
     async fetch(ctx, report, job) {

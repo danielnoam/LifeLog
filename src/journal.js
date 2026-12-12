@@ -2209,11 +2209,25 @@
 
   // The lookup sources are keyed by the category's name, so a rename moves
   // them too. Returns the settings keys it changed (the bridge's undo needs them).
+  // So are the categories each connection imports into: a Steam wishlist
+  // still set to "Games" after Games became "Game" made a second Games
+  // category on its next sync and filled it with games you already had.
+  const CONNECTION_CATEGORIES = {
+    steam: ["wishlistCategory"], anilist: ["animeCategory", "mangaCategory"],
+    stremio: ["movieCategory", "showCategory"], hardcover: ["category"],
+  };
   function moveCategorySources(data, from, to) {
     const moved = [];
     for (const key of ["mediaCategorySources", "mediaCategoryFallbackSources"]) {
       const map = data.settings && data.settings[key];
       if (map && from in map) { map[to] = map[from]; delete map[from]; moved.push(key); }
+    }
+    for (const [key, fields] of Object.entries(CONNECTION_CATEGORIES)) {
+      const cfg = data.settings && data.settings[key];
+      if (!cfg) continue;
+      let hit = false;
+      for (const f of fields) if (cfg[f] === from) { cfg[f] = to; hit = true; }
+      if (hit) moved.push(key);
     }
     return moved;
   }

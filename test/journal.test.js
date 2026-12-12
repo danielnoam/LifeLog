@@ -285,5 +285,22 @@ test("an entry keeps its author and the pin that says it was typed", () => {
   assert.strictEqual("author" in sanitizeEntry({ title: "Dune", category: "Movies", year: 2026, month: 3, author: "" }), false);
 });
 
+test("renaming a category moves the connections that import into it", () => {
+  const data = { entries: [], backlog: [{ category: "Games" }], settings: {
+    mediaCategorySources: { Games: "rawg" },
+    steam: { wishlistCategory: "Games", steamId: "1" },
+    anilist: { animeCategory: "Anime", mangaCategory: "Games" },
+    hardcover: { category: "Books" },
+  } };
+  Journal.renameCategory(data, "Games", "Game");
+  const moved = Journal.moveCategorySources(data, "Games", "Game");
+  assert.strictEqual(data.backlog[0].category, "Game");
+  assert.strictEqual(data.settings.steam.wishlistCategory, "Game");
+  assert.strictEqual(data.settings.anilist.mangaCategory, "Game");
+  assert.strictEqual(data.settings.anilist.animeCategory, "Anime");
+  assert.strictEqual(data.settings.hardcover.category, "Books");
+  assert.deepStrictEqual(moved.sort(), ["anilist", "mediaCategorySources", "steam"]);
+});
+
 console.log(`\n${passed} test(s) passed.`);
 if (process.exitCode) console.log("Some tests FAILED — see above.");
