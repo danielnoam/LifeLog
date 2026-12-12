@@ -1089,6 +1089,11 @@
       return {
         name: entry.data.name || null,
         summary: firstParagraph(stripHtml(entry.data.short_description)),
+        // Steam's own address for the banner. Art updated since 2024 sits
+        // under a hashed path, and the plain /steam/apps/<id>/header.jpg
+        // steamCoverUrl builds can be missing for it.
+        headerImage: /^https:\/\//.test(entry.data.header_image || "") ? entry.data.header_image : "",
+        genres: normGenres((entry.data.genres || []).map((g) => g && g.description).filter(Boolean)),
         release: {
           ...parseSteamReleaseDate(rd.date),
           // Only when Steam actually stated it — a missing release_date block

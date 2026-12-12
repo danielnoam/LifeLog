@@ -14,6 +14,7 @@ require("../src/journal.js");
 require("../src/backlog.js");
 require("../src/notes.js");
 require("../src/habits.js");
+require("../src/media.js");
 require("../src/io.js");
 
 let idCounter = 0;
@@ -246,6 +247,26 @@ test("buildImportItems flags a mediaSource+mediaId match as a duplicate even if 
   state.data.backlog = [{ id: "b1", title: "Renamed Locally", category: "Games", mediaSource: "steam", mediaId: "123" }];
   const { items } = buildImportItems({ backlog: [{ title: "Original Wishlist Title", category: "Games", mediaSource: "steam", mediaId: "123" }] });
   assert.strictEqual(items[0].dup, true);
+});
+
+test("buildImportItems matches a backlog title loosely: Steam's spelling of a game you added from elsewhere is a duplicate", () => {
+  state.data.entries = [];
+  state.data.backlog = [{ id: "b1", title: "Bioshock: Remastered", category: "Games", mediaSource: "rawg", mediaId: "bioshock" }];
+  const { items } = buildImportItems({ backlog: [
+    { title: "BIOSHOCK™ Remastered", category: "Games", mediaSource: "steam", mediaId: "409710" },
+    { title: "BioShock 2", category: "Games", mediaSource: "steam", mediaId: "8850" },
+  ] });
+  assert.strictEqual(items[0].dup, true);
+  assert.strictEqual(items[0].checked, false);
+  assert.strictEqual(items[1].dup, false);
+});
+
+test("a title with nothing titleKey can read still matches only itself", () => {
+  state.data.entries = [];
+  state.data.backlog = [{ id: "b1", title: "שלום", category: "Games" }];
+  const { items } = buildImportItems({ backlog: [{ title: "שלום", category: "Games" }, { title: "תודה", category: "Games" }] });
+  assert.strictEqual(items[0].dup, true);
+  assert.strictEqual(items[1].dup, false);
 });
 
 test("buildImportItems collects new category names not already known, tagged by scope", () => {

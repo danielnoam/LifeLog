@@ -46,7 +46,7 @@ const SEED = {
   await page.evaluate((seed) => {
     localStorage.setItem("lifelog-ui-v1", JSON.stringify({ view: "backlog" }));
     localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
-    localStorage.removeItem("lifelog-steam-lookups-v1");
+    localStorage.removeItem("lifelog-steam-lookups-v2");
   }, SEED);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(300);
@@ -61,7 +61,7 @@ const SEED = {
   await sync();
   check("the first sync asks about the new games and the one missing its blurb, not the finished one",
     asked.slice().sort().join() === "20,30,40", asked);
-  const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v1") || "{}")).sort().join());
+  const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v2") || "{}")).sort().join());
   check("and keeps what it found on this device", stored === "20,30,40", stored);
 
   asked.length = 0;

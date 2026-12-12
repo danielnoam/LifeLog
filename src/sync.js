@@ -544,7 +544,7 @@
   // What each wishlisted game's lookup found, kept on this device only, so a
   // game you skipped or one still missing something isn't looked up again on
   // every sync. Upcoming games are asked again sooner: their dates move.
-  const STEAM_LOOKUPS_KEY = "lifelog-steam-lookups-v1";
+  const STEAM_LOOKUPS_KEY = "lifelog-steam-lookups-v2"; // v2: + header image, genres
   const STEAM_LOOKUP_DAYS = 30, STEAM_LOOKUP_UPCOMING_DAYS = 7;
   const STEAM_LIMITED_PAUSE_MS = 1000, RAWG_AT_ONCE = 3;
   const steamLimitedAt = () => (window.LifeLogMedia && window.LifeLogMedia.steamLimitedAt ? window.LifeLogMedia.steamLimitedAt() : 0);
@@ -560,6 +560,7 @@
   function writeSteamLookups(all) {
     for (const k of Object.keys(all)) if (!steamLookupFresh(all[k])) delete all[k];
     try { localStorage.setItem(STEAM_LOOKUPS_KEY, JSON.stringify(all)); } catch (e) { /* looked up again next time */ }
+    try { localStorage.removeItem("lifelog-steam-lookups-v1"); } catch (e) {}
   }
   // Only what toItem reads off a RAWG match.
   function trimRawg(r) {
@@ -661,13 +662,13 @@
         category: ctx.category,
         mediaSource: "steam",
         mediaId: String(appid),
-        coverUrl: window.LifeLogMedia ? window.LifeLogMedia.steamCoverUrl(appid) : "",
+        coverUrl: (info && info.headerImage) || (window.LifeLogMedia ? window.LifeLogMedia.steamCoverUrl(appid) : ""),
         unresolved: !name,
         ...(info?.summary ? { summary: info.summary } : {}),
         ...(rawg?.externalRating ? { externalRating: rawg.externalRating } : {}),
         ...(rawg?.length ? { length: rawg.length } : {}),
         ...(rawg?.year ? { releaseYear: rawg.year } : {}),
-        ...(rawg?.genres?.length ? { genres: rawg.genres } : {}),
+        ...(info?.genres?.length ? { genres: info.genres } : rawg?.genres?.length ? { genres: rawg.genres } : {}),
         // Steam's own release info wins over RAWG's — it's the store this
         // game came from, not a name-matched guess (see mergeRelease).
         ...mergeRelease(rawg, info && info.release),

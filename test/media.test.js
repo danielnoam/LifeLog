@@ -337,6 +337,19 @@ function stubRawg({ search = [RAWG_SEARCH_GAME], details = {} } = {}) {
 const asyncTests = [];
 function atest(name, fn) { asyncTests.push([name, fn]); }
 
+atest("Steam's app details carry its own header address and its genres", async () => {
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ 620: { success: true, data: {
+    name: "Portal 2", short_description: "Puzzles.",
+    header_image: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/abc123/header.jpg",
+    genres: [{ id: "25", description: "Adventure" }, { id: "1", description: "Action" }],
+  } } }) });
+  const info = await Media.fetchSteamAppDetails("620", "https://proxy.test");
+  assert.strictEqual(info.headerImage, "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/abc123/header.jpg");
+  assert.ok(info.genres.includes("Adventure") && info.genres.includes("Action"), info.genres);
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ 620: { success: true, data: { name: "X", header_image: "javascript:alert(1)" } } }) });
+  assert.strictEqual((await Media.fetchSteamAppDetails("620", "https://proxy.test")).headerImage, "");
+});
+
 atest("a SteamGridDB pick cross-fills rating, length, genres and a blurb", async () => {
   const calls = stubRawg({ details: { description_raw: "A rogue-lite." } });
   const d = await Media.fetchDetails("sgdb-1", "steamgriddb", { rawg: "k" }, { title: "Hades II" });
