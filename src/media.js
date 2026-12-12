@@ -960,6 +960,30 @@
     } catch (e) { return null; }
   }
 
+  // A Steam game's name and grid art from SteamGridDB, by its App ID: the
+  // wishlist sync's stand-in when Steam's own details didn't come (Steam
+  // limiting requests leaves a "Steam app 123" placeholder) or carried no
+  // banner. null when SGDB has nothing, or no key or proxy is set.
+  async function fetchSteamGridDbBySteamId(appId, apiKey, proxyUrl) {
+    if (!apiKey || !proxyUrl || !appId) return null;
+    const auth = { headers: { Authorization: "Bearer " + apiKey } };
+    const one = async (path) => {
+      try {
+        const res = await get(proxyUrl + "/steamgriddb/" + path, auth);
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data && data.success ? data.data : null;
+      } catch (e) { return null; }
+    };
+    const id = encodeURIComponent(appId);
+    const [game, grids] = await Promise.all([one("games/steam/" + id), one("grids/steam/" + id + "?dimensions=600x900")]);
+    const g = Array.isArray(game) ? game[0] : game;
+    const grid = Array.isArray(grids) ? grids[0] : null;
+    const coverUrl = grid && /^https:\/\//.test(grid.url || "") ? grid.url : "";
+    const name = (g && g.name) || "";
+    return name || coverUrl ? { name, coverUrl } : null;
+  }
+
   // A SteamGridDB pick is only half an identity: its game id is SGDB's own,
   // so an item tagged with it gets no Steam store link and no GG.deals price
   // (both are keyed on a Steam App ID). SGDB knows the mapping though, and
@@ -2063,6 +2087,7 @@
       return fetchSteamAppDetails(appId, proxyUrl, retries);
     },
     steamLimitedAt: () => steamLimitedAt,
+    fetchSteamGridDbBySteamId,
     async fetchAniListLists(userName, type, token) {
       lastError = "";
       return fetchAniListLists(userName, type, token);

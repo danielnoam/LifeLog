@@ -350,6 +350,21 @@ atest("Steam's app details carry its own header address and its genres", async (
   assert.strictEqual((await Media.fetchSteamAppDetails("620", "https://proxy.test")).headerImage, "");
 });
 
+atest("SteamGridDB answers for a Steam App ID with its name and portrait grid", async () => {
+  const calls = [];
+  global.fetch = async (url, init) => {
+    calls.push([url, init && init.headers && init.headers.Authorization]);
+    const body = url.includes("/games/steam/") ? { success: true, data: { id: 5, name: "Hades II" } }
+      : { success: true, data: [{ url: "https://cdn2.steamgriddb.com/grid/abc.png" }] };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const r = await Media.fetchSteamGridDbBySteamId("1145350", "key", "https://proxy.test");
+  assert.deepStrictEqual(r, { name: "Hades II", coverUrl: "https://cdn2.steamgriddb.com/grid/abc.png" });
+  assert.ok(calls.some(([u]) => u === "https://proxy.test/steamgriddb/grids/steam/1145350?dimensions=600x900"), calls);
+  assert.ok(calls.every(([, a]) => a === "Bearer key"));
+  assert.strictEqual(await Media.fetchSteamGridDbBySteamId("1", "", "https://proxy.test"), null);
+});
+
 atest("a SteamGridDB pick cross-fills rating, length, genres and a blurb", async () => {
   const calls = stubRawg({ details: { description_raw: "A rogue-lite." } });
   const d = await Media.fetchDetails("sgdb-1", "steamgriddb", { rawg: "k" }, { title: "Hades II" });

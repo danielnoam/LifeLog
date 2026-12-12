@@ -619,6 +619,7 @@
         return !have || steamWishlistItemNeedsLookup(have);
       });
       const rawgKey = !!state.data.settings.mediaKeys?.rawg;
+      const sgdbKey = window.LifeLogMedia && window.LifeLogMedia.fetchSteamGridDbBySteamId ? (state.data.settings.mediaKeys?.steamgriddb || "") : "";
       const cache = readSteamLookups();
       const out = [];
       // RAWG is asked while Steam is asked about the next game, a few at once.
@@ -626,7 +627,7 @@
       const rawgFor = (row, entry) => {
         const p = fetchRawgInfo(row.name).then((r) => {
           row.rawg = r;
-          if (r) entry.rawg = trimRawg(r);
+          if (r && entry) entry.rawg = trimRawg(r);
         }).finally(() => inFlight.delete(p));
         inFlight.add(p);
       };
@@ -642,8 +643,16 @@
           entry = info && info.name ? { at: Date.now(), info } : null;
           if (entry) cache[appid] = entry;
         }
-        const info = entry ? entry.info : null;
-        const row = { appid, info, rawg: (entry && entry.rawg) || null, name: info && info.name };
+        // Steam gave no name or no banner: SteamGridDB, when its key is set.
+        // Not kept with the lookup when Steam's own details never came, so
+        // the next sync still asks Steam for its name.
+        let sgdb = entry && entry.sgdb;
+        if (!sgdb && sgdbKey && (!entry || !entry.info.headerImage) && !job.stopping) {
+          sgdb = await window.LifeLogMedia.fetchSteamGridDbBySteamId(appid, sgdbKey, ctx.proxyUrl);
+          if (sgdb && entry) entry.sgdb = sgdb;
+        }
+        const info = entry ? entry.info : (sgdb && sgdb.name ? { name: sgdb.name } : null);
+        const row = { appid, info, sgdb, rawg: (entry && entry.rawg) || null, name: info && info.name };
         out.push(row);
         if (row.name && !row.rawg && rawgKey && !job.stopping) {
           while (inFlight.size >= RAWG_AT_ONCE) await Promise.race(inFlight);
@@ -656,13 +665,13 @@
       writeSteamLookups(cache);
       return out;
     },
-    toItem({ appid, info, rawg, name }, ctx) {
+    toItem({ appid, info, sgdb, rawg, name }, ctx) {
       return {
         title: name || `Steam app ${appid}`,
         category: ctx.category,
         mediaSource: "steam",
         mediaId: String(appid),
-        coverUrl: (info && info.headerImage) || (window.LifeLogMedia ? window.LifeLogMedia.steamCoverUrl(appid) : ""),
+        coverUrl: (info && info.headerImage) || (sgdb && sgdb.coverUrl) || (window.LifeLogMedia ? window.LifeLogMedia.steamCoverUrl(appid) : ""),
         unresolved: !name,
         ...(info?.summary ? { summary: info.summary } : {}),
         ...(rawg?.externalRating ? { externalRating: rawg.externalRating } : {}),
