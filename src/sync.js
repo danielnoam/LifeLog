@@ -541,6 +541,40 @@
   }
 
   // ---------- Steam wishlist ----------
+  // What each wishlisted game's lookup found, kept on this device only, so a
+  // game you skipped or one still missing something isn't looked up again on
+  // every sync. Upcoming games are asked again sooner: their dates move.
+  const STEAM_LOOKUPS_KEY = "lifelog-steam-lookups-v1";
+  const STEAM_LOOKUP_DAYS = 30, STEAM_LOOKUP_UPCOMING_DAYS = 7;
+  const STEAM_LIMITED_PAUSE_MS = 1000, RAWG_AT_ONCE = 3;
+  const steamLimitedAt = () => (window.LifeLogMedia && window.LifeLogMedia.steamLimitedAt ? window.LifeLogMedia.steamLimitedAt() : 0);
+  function steamLookupFresh(entry) {
+    if (!entry || !entry.info || !entry.at) return false;
+    const rel = entry.info.release || {};
+    const days = rel.releaseStatus === "released" ? STEAM_LOOKUP_DAYS : STEAM_LOOKUP_UPCOMING_DAYS;
+    return Date.now() - entry.at < days * dayMs;
+  }
+  function readSteamLookups() {
+    try { return JSON.parse(localStorage.getItem(STEAM_LOOKUPS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function writeSteamLookups(all) {
+    for (const k of Object.keys(all)) if (!steamLookupFresh(all[k])) delete all[k];
+    try { localStorage.setItem(STEAM_LOOKUPS_KEY, JSON.stringify(all)); } catch (e) { /* looked up again next time */ }
+  }
+  // Only what toItem reads off a RAWG match.
+  function trimRawg(r) {
+    const out = {};
+    for (const k of ["externalRating", "length", "year", "genres", "releaseDate", "releasePrecision", "releaseStatus"]) if (r[k] != null && r[k] !== "") out[k] = r[k];
+    return out;
+  }
+  // What this sync can still fill on a game already in the backlog. A
+  // release counts as known once it has a date or a status: a TBA game
+  // has only the status, and asking again won't give it a date.
+  function steamWishlistItemNeedsLookup(b) {
+    if (steamPlaceholderTitle(b)) return true;
+    if (importItemIncomplete(b, "backlog", ["coverUrl", "summary"])) return true;
+    return importItemIncomplete(b, "backlog", ["releaseDate"]) && importItemIncomplete(b, "backlog", ["releaseStatus"]);
+  }
   const steamWishlistSource = {
     id: "steamWishlistSyncBtn",
     label: i18n.t("Steam Wishlist"),
@@ -568,35 +602,57 @@
       const items = (data && data.response && data.response.items) || [];
       ctx.wishlistCount = items.length;
       if (!items.length) return [];
-      // The per-app lookups are the slow part — two requests and a courtesy
-      // pause each — so they are spent on two kinds of appid only: ones not in
-      // the backlog at all, and ones that are but are still missing something
-      // an import could fill. A wishlisted game already sitting there complete
-      // is skipped, which is most of them on every sync after the first.
-      //
-      // Skipping the incomplete ones as well (which the first version of this
-      // did) would have made the update feature useless for Steam: the items
-      // most likely to need a cover or a rating are exactly the ones already
-      // imported.
+      // The per-app lookups are the slow part, so they are spent only on
+      // appids not in the backlog at all, and ones that are but still miss
+      // something this sync can fill: the name, a cover, a release date or
+      // status, the blurb. Asking about every fillable field (genres, rating,
+      // length) made nearly every game look unfinished, since RAWG has no
+      // rating or length for an unreleased game: all 400 were looked up again
+      // on every sync. The "Fill in missing game info" pass and the release
+      // re-check still cover those fields.
       const bySteamId = new Map(
         state.data.backlog.filter((b) => b.mediaSource === "steam" && b.mediaId).map((b) => [b.mediaId, b])
       );
       const fresh = items.filter((it) => {
         const have = bySteamId.get(String(it.appid));
-        return !have || importItemIncomplete(have);
+        return !have || steamWishlistItemNeedsLookup(have);
       });
+      const rawgKey = !!state.data.settings.mediaKeys?.rawg;
+      const cache = readSteamLookups();
       const out = [];
+      // RAWG is asked while Steam is asked about the next game, a few at once.
+      const inFlight = new Set();
+      const rawgFor = (row, entry) => {
+        const p = fetchRawgInfo(row.name).then((r) => {
+          row.rawg = r;
+          if (r) entry.rawg = trimRawg(r);
+        }).finally(() => inFlight.delete(p));
+        inFlight.add(p);
+      };
+      let pause = 0;
       for (let i = 0; i < fresh.length && !job.stopping; i++) {
-        report(i, fresh.length, i18n.t("Looking up app {id}", { id: fresh[i].appid }));
         const appid = fresh[i].appid;
-        const info = await fetchSteamAppInfo(ctx.proxyUrl, appid);
-        const name = info && info.name;
-        if (job.stopping) break;
-        const rawg = name ? await fetchRawgInfo(name) : null;
-        out.push({ appid, info, rawg, name });
-        report(i + 1, fresh.length, name || "");
-        if (i < fresh.length - 1) await job.sleep(500);
+        report(i, fresh.length, i18n.t("Looking up app {id}", { id: appid }));
+        let entry = cache[appid];
+        if (!steamLookupFresh(entry)) {
+          const limitedBefore = steamLimitedAt();
+          const info = await fetchSteamAppInfo(ctx.proxyUrl, appid);
+          if (steamLimitedAt() !== limitedBefore) pause = STEAM_LIMITED_PAUSE_MS;
+          entry = info && info.name ? { at: Date.now(), info } : null;
+          if (entry) cache[appid] = entry;
+        }
+        const info = entry ? entry.info : null;
+        const row = { appid, info, rawg: (entry && entry.rawg) || null, name: info && info.name };
+        out.push(row);
+        if (row.name && !row.rawg && rawgKey && !job.stopping) {
+          while (inFlight.size >= RAWG_AT_ONCE) await Promise.race(inFlight);
+          rawgFor(row, entry);
+        }
+        report(i + 1, fresh.length, row.name || "");
+        if (pause && i < fresh.length - 1 && !steamLookupFresh(cache[fresh[i + 1].appid])) await job.sleep(pause);
       }
+      await Promise.all(inFlight);
+      writeSteamLookups(cache);
       return out;
     },
     toItem({ appid, info, rawg, name }, ctx) {
@@ -611,6 +667,7 @@
         ...(rawg?.externalRating ? { externalRating: rawg.externalRating } : {}),
         ...(rawg?.length ? { length: rawg.length } : {}),
         ...(rawg?.year ? { releaseYear: rawg.year } : {}),
+        ...(rawg?.genres?.length ? { genres: rawg.genres } : {}),
         // Steam's own release info wins over RAWG's — it's the store this
         // game came from, not a name-matched guess (see mergeRelease).
         ...mergeRelease(rawg, info && info.release),
@@ -1775,6 +1832,8 @@
     isUnresolvedSteamItem,
     steamGameNeedsInfo,
     steamGameNeedsRawgInfo,
+    steamWishlistItemNeedsLookup,
+    steamLookupFresh,
     applySteamAppId,
     loadBacklogPrices,
     backlogPriceOf,

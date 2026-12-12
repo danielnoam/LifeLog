@@ -1,0 +1,74 @@
+// Steam wishlist sync, a second time (Dec 2026): a game already looked up
+// isn't asked about again. A wishlist of 400 used to be looked up whole on
+// every sync, because a game the sync added never got genres or (unreleased)
+// a rating, so it always counted as missing something; and a game skipped in
+// the review isn't in the backlog, so it was asked about every time too.
+const { chromium, BASE, tally } = require("./harness");
+const { check, done } = tally();
+
+const PROXY = "https://fake-proxy.test";
+const CORS = { "Access-Control-Allow-Origin": "*" };
+const STEAM_ID = "76561197960287930";
+const WISHLIST = [10, 20, 30, 40];
+// 10 is in the backlog with everything this sync can give it, but no
+// genres, rating or length; 20 is in it with no blurb.
+const SEED = {
+  categories: [{ name: "Games", color: "#6c8cff" }], entries: [],
+  backlog: [
+    { id: "a", title: "Game 10", category: "Games", mediaSource: "steam", mediaId: "10", coverUrl: "c.jpg", summary: "Blurb.", releaseStatus: "upcoming", createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "b", title: "Game 20", category: "Games", mediaSource: "steam", mediaId: "20", coverUrl: "c.jpg", releaseStatus: "released", releaseDate: "2020-01-01", createdAt: "2026-01-01T00:00:00.000Z" },
+  ],
+  notes: [], noteCategories: [], financeCategories: [], financeEntries: [], recurringExpenses: [], projects: [],
+  settings: { steam: { proxyUrl: PROXY, steamId: STEAM_ID, wishlistCategory: "Games", gameTimes: "off" } },
+};
+
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 400, height: 860 } });
+  const errs = [];
+  page.on("pageerror", (e) => errs.push("pageerror: " + e.message));
+  const asked = [];
+  await page.route("**/app-build.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.route("https://api.github.com/**", (r) => r.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
+  await page.route(PROXY + "/**", (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/steam-wishlist/" + STEAM_ID)) {
+      return route.fulfill({ headers: CORS, contentType: "application/json",
+        body: JSON.stringify({ response: { items: WISHLIST.map((appid) => ({ appid })) } }) });
+    }
+    const m = /\/steam-appdetails\/(\d+)/.exec(url);
+    if (!m) return route.fulfill({ headers: CORS, status: 404, body: "" });
+    asked.push(m[1]);
+    return route.fulfill({ headers: CORS, contentType: "application/json",
+      body: JSON.stringify({ [m[1]]: { success: true, data: { name: "Game " + m[1], short_description: "About " + m[1], release_date: { date: "1 Jan, 2020", coming_soon: false } } } }) });
+  });
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.evaluate((seed) => {
+    localStorage.setItem("lifelog-ui-v1", JSON.stringify({ view: "backlog" }));
+    localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
+    localStorage.removeItem("lifelog-steam-lookups-v1");
+  }, SEED);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+
+  const sync = async () => {
+    await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
+    await page.waitForSelector(".modal-overlay:not([hidden]) .import-row, .modal-overlay:not([hidden]) [data-import-row]", { timeout: 5000 }).catch(() => {});
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+  };
+
+  await sync();
+  check("the first sync asks about the new games and the one missing its blurb, not the finished one",
+    asked.slice().sort().join() === "20,30,40", asked);
+  const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v1") || "{}")).sort().join());
+  check("and keeps what it found on this device", stored === "20,30,40", stored);
+
+  asked.length = 0;
+  await sync();
+  check("a second sync asks Steam about nothing it already asked about", asked.length === 0, asked);
+
+  check("no page errors", errs.length === 0, errs);
+  await b.close();
+  done();
+})();

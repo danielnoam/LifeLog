@@ -364,6 +364,11 @@ test("fillableFields only offers a media link when the incoming has an id and th
   assert.ok(!fillableFields({}, { mediaSource: "steam" }, "backlog").some((f) => f.key === "mediaSource"));
 });
 
+test("importItemIncomplete asks only about the fields it's given", () => {
+  assert.strictEqual(importItemIncomplete({ title: "X", coverUrl: "c", summary: "s" }, "backlog", ["coverUrl", "summary"]), false);
+  assert.strictEqual(importItemIncomplete({ title: "X", coverUrl: "c" }, "backlog", ["coverUrl", "summary"]), true);
+});
+
 test("importItemIncomplete is true while any fillable field is still empty, false once they are all set", () => {
   assert.strictEqual(importItemIncomplete({ title: "X" }), true);
   const full = {

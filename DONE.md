@@ -146,6 +146,7 @@ Every release that adds a feature adds its line here in the same commit.
 ## Imports and exports
 
 - Steam wishlist import, with automatic checks and retries (0.59.0, 0.60.0, 0.61.0)
+- Steam wishlist sync asks only about new games: a game already in the backlog is looked up again only while it misses its name, cover, release or blurb, and what each lookup found is kept on the device for a month (a week for unreleased games), skipped games included; RAWG is asked alongside Steam, and the sync slows down only once Steam says so (unreleased)
 - Steam games you've played, with a minimum play time (0.253.0, 0.255.0)
 - AniList: every list, Completed as timeline history, Paused and Dropped as dropped (0.73.0, 0.265.0, 0.268.0)
 - AniList both ways: applied automatically (every open to monthly), episode counts, starts, finishes and drops sent back once signed in, newer change wins (0.292.0)
