@@ -1,0 +1,2 @@
+### Added
+- Edit category → Merge into…: pick another category and this one's entries and backlog items move into it, then this one goes. Anything already there under the same title (case, punctuation and ™ ignored) is listed, and you choose to combine them (the one already there stays and takes whatever it was missing from the other) or keep both. Undo in the toast. For AIs: lifelog_merge_categories.

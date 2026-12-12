@@ -681,6 +681,7 @@
         </fieldset>
         <p class="hint" data-t>Turning one off hides it on this category's items. Nothing they already have is lost.</p>
         <p class="muted" id="cUses"></p>
+        <div class="cat-merge-row"><button type="button" class="btn" id="mergeCatBtn" data-t>Merge into…</button></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-danger" id="deleteCatBtn" data-t>Delete</button>
           <span class="spacer"></span>
@@ -688,6 +689,31 @@
           <button type="submit" class="btn btn-primary" data-t>Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Merge a category into another -->
+  <div class="modal-overlay" id="catMergeModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="catMergeTitle">
+      <h2 id="catMergeTitle"></h2>
+      <label><span data-t>Into</span>
+        <select id="catMergeTarget"></select>
+      </label>
+      <p class="muted" id="catMergeSummary"></p>
+      <div id="catMergeDups" hidden>
+        <p id="catMergeDupsText"></p>
+        <ul class="cat-merge-dups" id="catMergeDupsList"></ul>
+        <div class="seg cat-merge-choice" role="group" aria-label="For those" data-t-attr="aria-label">
+          <button type="button" class="seg-btn active" id="catMergeCombine" aria-pressed="true" data-t>Combine them</button>
+          <button type="button" class="seg-btn" id="catMergeKeepBoth" aria-pressed="false" data-t>Keep both</button>
+        </div>
+        <p class="hint" id="catMergeChoiceHint"></p>
+      </div>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="cancelCatMergeBtn" data-t>Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmCatMergeBtn" data-t>Merge</button>
+      </div>
     </div>
   </div>
 
