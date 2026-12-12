@@ -544,7 +544,7 @@
   // What each wishlisted game's lookup found, kept on this device only, so a
   // game you skipped or one still missing something isn't looked up again on
   // every sync. Upcoming games are asked again sooner: their dates move.
-  const STEAM_LOOKUPS_KEY = "lifelog-steam-lookups-v1";
+  const STEAM_LOOKUPS_KEY = "lifelog-steam-lookups-v2"; // v2: + header image, genres
   const STEAM_LOOKUP_DAYS = 30, STEAM_LOOKUP_UPCOMING_DAYS = 7;
   const STEAM_LIMITED_PAUSE_MS = 1000, RAWG_AT_ONCE = 3;
   const steamLimitedAt = () => (window.LifeLogMedia && window.LifeLogMedia.steamLimitedAt ? window.LifeLogMedia.steamLimitedAt() : 0);
@@ -560,6 +560,7 @@
   function writeSteamLookups(all) {
     for (const k of Object.keys(all)) if (!steamLookupFresh(all[k])) delete all[k];
     try { localStorage.setItem(STEAM_LOOKUPS_KEY, JSON.stringify(all)); } catch (e) { /* looked up again next time */ }
+    try { localStorage.removeItem("lifelog-steam-lookups-v1"); } catch (e) {}
   }
   // Only what toItem reads off a RAWG match.
   function trimRawg(r) {
@@ -588,7 +589,7 @@
       const steamId = (cfg.steamId || "").trim();
       const category = cfg.wishlistCategory || "";
       if (!proxyUrl || !steamId) return { error: i18n.t("Set your proxy URL and SteamID64 first") };
-      if (!category) return { error: i18n.t("Choose a category to import into first") };
+      if (!category || !state.data.categories.some((c) => c.name === category)) return { error: i18n.t("Choose a category to import into first") };
       return { ctx: { proxyUrl, steamId, category } };
     },
     async fetch(ctx, report, job) {
@@ -618,6 +619,7 @@
         return !have || steamWishlistItemNeedsLookup(have);
       });
       const rawgKey = !!state.data.settings.mediaKeys?.rawg;
+      const sgdbKey = window.LifeLogMedia && window.LifeLogMedia.fetchSteamGridDbBySteamId ? (state.data.settings.mediaKeys?.steamgriddb || "") : "";
       const cache = readSteamLookups();
       const out = [];
       // RAWG is asked while Steam is asked about the next game, a few at once.
@@ -625,7 +627,7 @@
       const rawgFor = (row, entry) => {
         const p = fetchRawgInfo(row.name).then((r) => {
           row.rawg = r;
-          if (r) entry.rawg = trimRawg(r);
+          if (r && entry) entry.rawg = trimRawg(r);
         }).finally(() => inFlight.delete(p));
         inFlight.add(p);
       };
@@ -641,8 +643,16 @@
           entry = info && info.name ? { at: Date.now(), info } : null;
           if (entry) cache[appid] = entry;
         }
-        const info = entry ? entry.info : null;
-        const row = { appid, info, rawg: (entry && entry.rawg) || null, name: info && info.name };
+        // Steam gave no name or no banner: SteamGridDB, when its key is set.
+        // Not kept with the lookup when Steam's own details never came, so
+        // the next sync still asks Steam for its name.
+        let sgdb = entry && entry.sgdb;
+        if (!sgdb && sgdbKey && (!entry || !entry.info.headerImage) && !job.stopping) {
+          sgdb = await window.LifeLogMedia.fetchSteamGridDbBySteamId(appid, sgdbKey, ctx.proxyUrl);
+          if (sgdb && entry) entry.sgdb = sgdb;
+        }
+        const info = entry ? entry.info : (sgdb && sgdb.name ? { name: sgdb.name } : null);
+        const row = { appid, info, sgdb, rawg: (entry && entry.rawg) || null, name: info && info.name };
         out.push(row);
         if (row.name && !row.rawg && rawgKey && !job.stopping) {
           while (inFlight.size >= RAWG_AT_ONCE) await Promise.race(inFlight);
@@ -655,19 +665,19 @@
       writeSteamLookups(cache);
       return out;
     },
-    toItem({ appid, info, rawg, name }, ctx) {
+    toItem({ appid, info, sgdb, rawg, name }, ctx) {
       return {
         title: name || `Steam app ${appid}`,
         category: ctx.category,
         mediaSource: "steam",
         mediaId: String(appid),
-        coverUrl: window.LifeLogMedia ? window.LifeLogMedia.steamCoverUrl(appid) : "",
+        coverUrl: (info && info.headerImage) || (sgdb && sgdb.coverUrl) || (window.LifeLogMedia ? window.LifeLogMedia.steamCoverUrl(appid) : ""),
         unresolved: !name,
         ...(info?.summary ? { summary: info.summary } : {}),
         ...(rawg?.externalRating ? { externalRating: rawg.externalRating } : {}),
         ...(rawg?.length ? { length: rawg.length } : {}),
         ...(rawg?.year ? { releaseYear: rawg.year } : {}),
-        ...(rawg?.genres?.length ? { genres: rawg.genres } : {}),
+        ...(info?.genres?.length ? { genres: info.genres } : rawg?.genres?.length ? { genres: rawg.genres } : {}),
         // Steam's own release info wins over RAWG's — it's the store this
         // game came from, not a name-matched guess (see mergeRelease).
         ...mergeRelease(rawg, info && info.release),
@@ -721,7 +731,7 @@
       const category = cfg.wishlistCategory || "";
       if (!proxyUrl || !steamId) return { error: i18n.t("Set your proxy URL and SteamID64 first") };
       if (!apiKey) return { error: i18n.t("Paste your Steam Web API key first — Steam only lists owned games with one") };
-      if (!category) return { error: i18n.t("Choose a category to import into first") };
+      if (!category || !state.data.categories.some((c) => c.name === category)) return { error: i18n.t("Choose a category to import into first") };
       return { ctx: { proxyUrl, steamId, apiKey, category } };
     },
     async fetch(ctx, report, job) {

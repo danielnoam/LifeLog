@@ -3,13 +3,13 @@
 // every sync, because a game the sync added never got genres or (unreleased)
 // a rating, so it always counted as missing something; and a game skipped in
 // the review isn't in the backlog, so it was asked about every time too.
-const { chromium, BASE, tally } = require("./harness");
+const { chromium, BASE, tally, forgetCopy } = require("./harness");
 const { check, done } = tally();
 
 const PROXY = "https://fake-proxy.test";
 const CORS = { "Access-Control-Allow-Origin": "*" };
 const STEAM_ID = "76561197960287930";
-const WISHLIST = [10, 20, 30, 40];
+const WISHLIST = [10, 20, 30, 40, 50];
 // 10 is in the backlog with everything this sync can give it, but no
 // genres, rating or length; 20 is in it with no blurb.
 const SEED = {
@@ -19,7 +19,7 @@ const SEED = {
     { id: "b", title: "Game 20", category: "Games", mediaSource: "steam", mediaId: "20", coverUrl: "c.jpg", releaseStatus: "released", releaseDate: "2020-01-01", createdAt: "2026-01-01T00:00:00.000Z" },
   ],
   notes: [], noteCategories: [], financeCategories: [], financeEntries: [], recurringExpenses: [], projects: [],
-  settings: { steam: { proxyUrl: PROXY, steamId: STEAM_ID, wishlistCategory: "Games", gameTimes: "off" } },
+  settings: { steam: { proxyUrl: PROXY, steamId: STEAM_ID, wishlistCategory: "Games", gameTimes: "off" }, mediaKeys: { steamgriddb: "sgdb-key" } },
 };
 
 (async () => {
@@ -36,7 +36,11 @@ const SEED = {
       return route.fulfill({ headers: CORS, contentType: "application/json",
         body: JSON.stringify({ response: { items: WISHLIST.map((appid) => ({ appid })) } }) });
     }
+    if (url.includes("/steamgriddb/games/steam/50")) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ success: true, data: { name: "Game 50 from SGDB" } }) });
+    if (url.includes("/steamgriddb/grids/steam/")) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ url: "https://cdn2.steamgriddb.com/grid/50.png" }] }) });
+    if (url.includes("/steamgriddb/")) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ success: false }) });
     const m = /\/steam-appdetails\/(\d+)/.exec(url);
+    if (m && m[1] === "50") { asked.push("50"); return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ 50: { success: false } }) }); }
     if (!m) return route.fulfill({ headers: CORS, status: 404, body: "" });
     asked.push(m[1]);
     return route.fulfill({ headers: CORS, contentType: "application/json",
@@ -46,7 +50,7 @@ const SEED = {
   await page.evaluate((seed) => {
     localStorage.setItem("lifelog-ui-v1", JSON.stringify({ view: "backlog" }));
     localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
-    localStorage.removeItem("lifelog-steam-lookups-v1");
+    localStorage.removeItem("lifelog-steam-lookups-v2");
   }, SEED);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(300);
@@ -54,19 +58,37 @@ const SEED = {
   const sync = async () => {
     await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
     await page.waitForSelector(".modal-overlay:not([hidden]) .import-row, .modal-overlay:not([hidden]) [data-import-row]", { timeout: 5000 }).catch(() => {});
+    const text = await page.evaluate(() => [...document.querySelectorAll(".modal-overlay:not([hidden])")].map((m) => m.textContent).join(" "));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
+    return text;
   };
 
-  await sync();
+  const review = await sync();
   check("the first sync asks about the new games and the one missing its blurb, not the finished one",
-    asked.slice().sort().join() === "20,30,40", asked);
-  const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v1") || "{}")).sort().join());
+    asked.slice().sort().join() === "20,30,40,50", asked);
+  check("a game Steam couldn't describe takes its name from SteamGridDB", review.includes("Game 50 from SGDB"), review.slice(0, 300));
+  const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v2") || "{}")).sort().join());
   check("and keeps what it found on this device", stored === "20,30,40", stored);
 
   asked.length = 0;
   await sync();
-  check("a second sync asks Steam about nothing it already asked about", asked.length === 0, asked);
+  check("a second sync asks Steam only about the game it couldn't describe", asked.join() === "50", asked);
+
+  // A category that's gone (renamed before renames carried the setting
+  // along) is refused, not made again.
+  asked.length = 0;
+  await forgetCopy(page);
+  await page.evaluate((seed) => {
+    seed.settings.steam.wishlistCategory = "Old games";
+    localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
+  }, SEED);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
+  await page.waitForTimeout(300);
+  const cats = await page.evaluate(() => window.LifeLogStorage.cachedCopy().categories.map((c) => c.name));
+  check("a wishlist category that no longer exists stops the sync instead of making it again", asked.length === 0 && !cats.includes("Old games"), { asked, cats });
 
   check("no page errors", errs.length === 0, errs);
   await b.close();

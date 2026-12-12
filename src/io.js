@@ -382,8 +382,16 @@
     return out;
   }
 
+  // Titles matched loosely (media.js titleKey): Steam's "BIOSHOCK™ Remastered"
+  // and the "Bioshock: Remastered" you added from RAWG are one game, and an
+  // exact match let a wishlist sync add it again. A title titleKey can't read
+  // (Hebrew, Japanese) keeps the plain lowercase match.
+  const looseTitle = (title) => {
+    const M = typeof window === "object" && window.LifeLogMedia;
+    return (M && M.titleKey && M.titleKey(title)) || (title || "").toLowerCase();
+  };
   const titleCatKey = (title, category) =>
-    `${(title || "").toLowerCase()}|${(category || "").toLowerCase()}`;
+    `${looseTitle(title)}|${(category || "").toLowerCase()}`;
   const entryKey = (e) => `${titleCatKey(e.title, e.category)}|${+e.year}|${+e.month}`;
 
   // The record an incoming one is a duplicate of, found the same way
