@@ -244,6 +244,8 @@
       // The list is a task itself (0.318.0): its heading carries its own
       // tick, priority and day, as the card's head does.
       const head = { id: n.id, name, color };
+      // A Trello board's list has no tick of its own (2026-12-15).
+      if (n.trello && typeof n.trello === "object") head.noTick = true;
       if (n.done) head.done = true;
       else {
         if (n.priority) head.priority = n.priority;

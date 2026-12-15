@@ -1474,6 +1474,28 @@ test("Trello boards (Nov 2026): a board's task list shows its lists as sections,
   await refused("lifelog_add_task", { list: "Home", text: "Prime", section: "Someday" }, /Its sections: To do, Doing/);
 });
 
+test("Trello (Dec 2026): a board's list has no tick of its own, and a checklist item moves under another card", async () => {
+  reset();
+  const d0 = data();
+  const L = "a".repeat(24), B = "b".repeat(24), C = "e".repeat(24), C2 = "f".repeat(24), K = "9".repeat(24);
+  d0.settings.trello = { token: "tok", send: true, member: { id: "c".repeat(24), username: "reader" }, lists: [{ id: L, name: "To do", board: B, boardName: "Home" }] };
+  d0.notes.push({ id: "trello-board-" + B, kind: "list", text: "Home", createdAt: T, updatedAt: T, trello: { board: B, lists: [L], cards: [C, C2] },
+    items: [{ id: "trello-" + C, text: "Paint", trello: { card: C, board: B, checks: [K], base: { name: "Paint", desc: "", due: null, done: false, labels: [] } } },
+      { id: "trello-" + K, text: "Buy rollers", parent: "trello-" + C, trello: { check: K, checklist: "1".repeat(24), base: { name: "Buy rollers", done: false } } },
+      { id: "trello-" + C2, text: "Shop", trello: { card: C2, board: B, base: { name: "Shop", desc: "", due: null, done: false, labels: [] } } }] });
+  fs.writeFileSync(FILE, JSON.stringify(d0, null, 2));
+  await refused("lifelog_list_task", { list: "Home", done: true }, /no tick of its own/);
+  await refused("lifelog_update_task", { list: "Home", task: "Paint", under: "Shop" }, /isn't a subtask/);
+  await refused("lifelog_update_task", { list: "Home", task: "Buy rollers", under: "Paint" }, /already under/);
+  assert.match(await ok("lifelog_update_task", { list: "Home", task: "Buy rollers", under: "Shop" }), /moved under "Shop"/);
+  const items = data().notes.find((n) => n.id === "trello-board-" + B).items;
+  assert.deepStrictEqual(items.map((i) => i.text), ["Paint", "Shop", "Buy rollers"]);
+  const moved = items[2];
+  assert.strictEqual(moved.parent, "trello-" + C2);
+  assert.ok(moved.trello && !moved.trello.check, "a new checklist item for the next sync to send");
+  assert.ok(!items.some((i) => i.id === "trello-" + K), "the old one goes, so the sync deletes it on Trello");
+});
+
 test("Waypage (0.313.0): the reading log is shown without its token, and a review row is answered", async () => {
   reset();
   const d0 = data();

@@ -428,7 +428,8 @@ A board (Nov 2026) is one task list note with id `trello-board-<board id>`,
 the board's order) and `sections: [{ id, name }]` (a section per Trello
 list; any task list with two or more sections draws them). Each task there
 has `section`, the Trello list it's on (none: the first); changing it moves
-the card (`lifelog_task_section`), and ticking moves the card to the
+the card (`lifelog_task_section`). The task list itself has no tick of its
+own (Dec 2026). Ticking a task moves the card to the
 board's Done list when it has one, unless `tick` is "archive". A board in
 `split` has a task list note per list instead, with
 `trello: { list, board, cards }` and id `trello-<list id>`. In both,
@@ -437,7 +438,9 @@ archives its card. A task from a card has id
 `trello-<card id>` and `trello: { card, board, base, checks, gone? }`:
 `base` is what Trello had at the last sync (`name`, `desc`, `due`, `done`,
 `labels`, `list`), which is how the app tells a change here from one there;
-`checks` the checklist item ids its subtasks came from; `gone` true once
+`checks` the checklist item ids its subtasks came from (a subtask moved
+under another card, Dec 2026, becomes a new row there with `trello: {}`,
+so the next sync deletes the old item and adds one to that card); `gone` true once
 the card is archived or off the list (the task leaves the list at the next
 sync, unless it was unticked here, which brings the card back). A subtask from a checklist item has
 `trello: { check, checklist, base: { name, done } }`. Leave `trello` as it

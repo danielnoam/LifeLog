@@ -424,6 +424,13 @@ test("a list's heading carries the list's own tick, day, priority and repeat (0.
   assert.deepStrictEqual([m.done, m.priority], [true, undefined]);
   assert.deepStrictEqual(Object.keys(n).sort(), ["color", "id", "name"]);
 });
+test("a Trello board's heading says it has no tick (2026-12-15)", () => {
+  const d = { notes: [{ id: "B", kind: "list", text: "Board", createdAt: "2026-01-01", trello: { board: "b1" }, items: [] },
+    { id: "N", kind: "list", text: "Plain", createdAt: "2026-01-02", items: [] }] };
+  const [b, n] = W.snapshotOf(d, { today: TODAY }).lists;
+  assert.strictEqual(b.noTick, true);
+  assert.strictEqual(n.noTick, undefined);
+});
 test("a task row and a list heading carry what the app's task line shows (0.319.1)", () => {
   const d = { noteCategories: [{ name: "Admin", color: "#7c3aed" }], notes: [{ id: "L", kind: "list", text: "Move", category: "Home", createdAt: "2026-01-01",
     date: "2026-09-25", deadline: "2026-09-27", note: "## Boxes first\nthen the rest", items: [

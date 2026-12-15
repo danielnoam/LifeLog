@@ -2161,7 +2161,7 @@ const TOOLS = [
   },
   {
     name: "lifelog_list_task",
-    description: "Set a checklist's own task fields: a checklist is a task itself (its items are its subtasks), with a description, priority, date, time, repeat, reminder and deadline, and it can be ticked (ticking it ticks every item; a repeating one moves to its next date and unticks them). Give a field as an empty string (or 0 for priority) to clear it.",
+    description: "Set a checklist's own task fields: a checklist is a task itself (its items are its subtasks), with a description, priority, date, time, repeat, reminder and deadline, and it can be ticked (ticking it ticks every item; a repeating one moves to its next date and unticks them; a Trello board's task list has no tick of its own). Give a field as an empty string (or 0 for priority) to clear it.",
     input: {
       list: S.str("The checklist's id or title"),
       note: TASK_FIELDS.note, priority: TASK_FIELDS.priority, date: TASK_FIELDS.date, time: TASK_FIELDS.time,
@@ -2176,6 +2176,7 @@ const TOOLS = [
         const head = JSON.parse(JSON.stringify(n));
         applyTaskFields(d, head, { ...a, category: undefined, tags: undefined });
         let said = "";
+        if (a.done != null && !Tasks.headTicks(head)) fail(`"${cut(n.text, 40)}" is a Trello board's task list: it has no tick of its own. Tick its tasks instead.`);
         if (a.done != null) {
           const r = Tasks.tick(head, head.id, !!a.done, new Date(), today());
           said = r && r.next ? ` (ticked, next ${r.next})` : a.done ? " (ticked)" : " (unticked)";
@@ -2188,7 +2189,7 @@ const TOOLS = [
   },
   {
     name: "lifelog_update_task",
-    description: "Change a task in a checklist: its words, description, priority, date, time, repeat, reminder, deadline or category, tick or untick it (a repeating one moves to its next date instead of finishing), or move it to another checklist. Give a field as an empty string (or 0 for priority) to clear it. Fields left out stay as they are.",
+    description: "Change a task in a checklist: its words, description, priority, date, time, repeat, reminder, deadline or category, tick or untick it (a repeating one moves to its next date instead of finishing), move it to another checklist, or move a subtask under another task. Give a field as an empty string (or 0 for priority) to clear it. Fields left out stay as they are.",
     input: {
       list: S.str("The checklist it's in, by id or title"),
       task: S.str("The task, by id or text"),
@@ -2196,6 +2197,7 @@ const TOOLS = [
       ...TASK_FIELDS,
       done: S.bool("Tick (true) or untick (false)"),
       move_to: S.str("Another checklist (id or title) to move it to"),
+      under: S.str("A subtask (a Trello card's checklist item) only: another task (card), by id or text, to move it under; with move_to, a card in that checklist. Trello gets it at the app's next sync."),
     },
     required: ["list", "task"],
     async run(a) {
@@ -2215,7 +2217,28 @@ const TOOLS = [
         }
         const touched = [["notes", n.id]];
         let where = n.text;
-        if (a.move_to) {
+        if (a.under) {
+          if (!it.parent) fail(`"${cut(it.text, 40)}" isn't a subtask: only a Trello card's checklist items move under another task.`);
+          const to = a.move_to ? findItem(d, "notes", a.move_to) : n;
+          if (to.kind !== "list") fail(`"${cut(to.title || to.text, 40)}" isn't a checklist.`);
+          const toItems = to.id === n.id ? items : (to.items || []).map((i) => ({ ...i }));
+          const task = pickTask(toItems.filter((i) => !i.parent && i.trello && i.trello.card), a.under);
+          if (task.id === it.parent) fail(`"${cut(it.text, 40)}" is already under "${cut(task.text, 40)}".`);
+          // Trello has no move for a checklist item: a new one on that card, the old one deleted.
+          const moved = { ...it, id: L.uid(), parent: task.id, trello: {} };
+          items.splice(items.indexOf(it), 1);
+          const last = toItems.map((x) => x.id === task.id || x.parent === task.id).lastIndexOf(true);
+          toItems.splice(last + 1, 0, moved);
+          if (to.id !== n.id) {
+            replaceItem(d, "notes", cleanItem(d, "notes", { ...head, items, editedAt: nowIso() }));
+            touched.push(["notes", to.id]);
+          }
+          const toHead = to.id === n.id ? head : to;
+          replaceItem(d, "notes", cleanItem(d, "notes", { ...(moved.done ? toHead : Tasks.reopen({ ...toHead })), items: toItems, editedAt: nowIso() }));
+          where = to.text;
+          said.push(`moved under "${task.text}"`);
+          next = d.notes.find((x) => x.id === to.id).items.find((i) => i.id === moved.id);
+        } else if (a.move_to) {
           const to = findItem(d, "notes", a.move_to);
           if (to.kind !== "list") fail(`"${cut(to.title || to.text, 40)}" isn't a checklist.`);
           if (to.id !== n.id) {
