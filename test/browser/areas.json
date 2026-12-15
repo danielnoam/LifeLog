@@ -53,7 +53,7 @@
     },
     "ledger": {
       "files": ["src/finance.js", "src/payments.js"],
-      "suites": ["fxrate", "ledgershow", "ledgersuggest", "projadd", "recurfx", "recurproject", "recurtools", "renames", "subcats"]
+      "suites": ["autorates", "fxrate", "ledgershow", "ledgersuggest", "projadd", "recurfx", "recurproject", "recurtools", "renames", "subcats"]
     },
     "investments": {
       "files": ["src/invest.js"],

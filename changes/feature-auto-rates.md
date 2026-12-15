@@ -1,0 +1,2 @@
+### Added
+- Exchange rates look themselves up. Pick another currency or change the date on an expense and its rate fills in for that day, with no tap on Look up. A new recurring plan in another currency gets today's rate, and a past charge still on its plan's fallback rate gets that day's when you open it. A rate you typed is never replaced. Ledger → View → Exchange rates → When I tap Look up turns it off on that device.
