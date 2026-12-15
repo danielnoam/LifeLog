@@ -73,7 +73,7 @@ const media = (id, title) => ({ id, type: "ANIME", title: { english: title }, co
   await page.type("#fTitle", "Frie", { delay: 40 });
   await page.waitForTimeout(250);
   check("nothing is asked while you're still typing", searched.length === 0, searched);
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(() => document.querySelectorAll("#fTitleSuggest .ac-source").length === 2, null, { timeout: 4000 }).catch(() => {});
   let l = await listOf(page, "fTitleSuggest");
   check("a pause brings the online matches by themselves", searched.length === 1 && searched[0] === "Frie" && l.sources.length === 2, { searched, l });
   check("under your own title, with a line between", l.titles[0] === "Frieren" && l.divider && l.shown, l);
@@ -83,7 +83,7 @@ const media = (id, title) => ({ id, type: "ANIME", title: { english: title }, co
   check("picking one fills the entry as Look up did", picked.title === "Frieren: Beyond Journey's End" && /anilist/.test(picked.src), picked);
   searched.length = 0;
   await page.type("#fTitle", " x", { delay: 30 });
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(950); // past the 700ms pause: a search would have started by now
   check("a matched entry isn't searched again as you edit its title", searched.length === 0, searched);
   await page.evaluate(() => { document.getElementById("entryModal").hidden = true; });
 
@@ -112,7 +112,7 @@ const media = (id, title) => ({ id, type: "ANIME", title: { english: title }, co
   check("Look up is hidden on a new backlog item", await hidden(page, "bSyncBtn"));
   searched.length = 0;
   await page.type("#bTitle", "Frieren", { delay: 30 });
-  await page.waitForTimeout(1300);
+  await page.waitForFunction(() => document.querySelectorAll("#bTitleSuggest .ac-source").length === 2, null, { timeout: 4000 }).catch(() => {});
   l = await listOf(page, "bTitleSuggest");
   check("the backlog's matches come by themselves too", searched.length === 1 && l.sources.length === 2 && l.titles[0] === "Frieren", { searched, l });
   await page.evaluate(() => [...document.querySelectorAll("#bTitleSuggest .ac-item")].find((i) => i.querySelector(".ac-source")).click());
@@ -127,7 +127,7 @@ const media = (id, title) => ({ id, type: "ANIME", title: { english: title }, co
   await page.evaluate(() => { const c = document.getElementById("fCategory"); c.value = "Anime"; c.dispatchEvent(new Event("change", { bubbles: true })); });
   searched.length = 0;
   await page.type("#fTitle", "Frieren", { delay: 30 });
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(950); // past the 700ms pause: a search would have started by now
   check("turned off, typing asks nothing", searched.length === 0, searched);
   check("and Look up is back", !(await hidden(page, "fSyncBtn")));
   await ctx.close();
