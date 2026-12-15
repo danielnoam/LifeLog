@@ -3,6 +3,48 @@
 All notable changes to LifeLog are documented here. The version number
 always matches `APP_VERSION` in `src/app.js`, shown in Settings → About.
 
+## [0.329.0] - 2026-12-15
+
+### Added
+- Exchange rates look themselves up. Pick another currency or change the date on an expense and its rate fills in for that day, with no tap on Look up. A new recurring plan in another currency gets today's rate, and a past charge still on its plan's fallback rate gets that day's when you open it. A rate you typed is never replaced. Look up is hidden while this is on, and comes back if a lookup fails. Ledger → View → Exchange rates → When I tap Look up turns it off on that device.
+- Covers and details look themselves up. Type a new Timeline entry's or Backlog item's title, pause, and its online matches show under your own titles, with no tap on Look up; picking one fills the rest as before. Look up is hidden while adding and stays on an item you open. Timeline or Backlog → View → Covers and details → When I tap Look up turns it off on that device.
+- Edit category → Merge into…: pick another category and this one's entries and backlog items move into it, then this one goes. Anything already there under the same title (case, punctuation and ™ ignored) is listed, and you choose to combine them (the one already there stays and takes whatever it was missing from the other) or keep both. Undo in the toast. For AIs: lifelog_merge_categories.
+- Right-click on a computer: a note's menu has Copy text, the same as inside the note. A template's menu has Remove template (with Undo) instead of Delete, and right-clicking a template under "Start from a template" offers Use template and Remove template. Works in English and Hebrew, in the web and Windows apps; phones keep their long press.
+- **Sort the Backlog by reviews.** "Reviews, best" in the sort menu puts the best reviewed first inside each band, and anything with no score last. Every source's score is put on one 0–100 scale (Metacritic and IGDB out of 100, TMDB and MyAnimeList out of 10, Hardcover, Open Library and Google Books out of 5), so a book and a game in one category compare fairly. A Steam game with no score of its own uses OpenCritic, then Metacritic's users. The AI bridge's `lifelog_backlog` takes `sort: "reviews"`. Works in English and Hebrew, on phone and computer, in the web, Windows and Android apps.
+- An In progress item's sheet shows the day you started it, and you can move it back (not into the future). It carries over to the Timeline when you mark it Done.
+- A Trello card's checklist item can move to another card: tap it, then pick the card from the chip at the top of its sheet. The next sync takes it off the old card and adds it to the new one's checklist. Shown when LifeLog sends changes to Trello; the AI bridge can do it too.
+- Templates can be removed right where they're offered: each one under "Start from a template" in a new note has an x, which removes it at once with Undo in the toast. An open template's menu says "Delete template" and works the same way, with Undo instead of a question. Notes already made from it keep what they were filled with. Works in English and Hebrew, on phone and computer, in the web, Windows and Android apps.
+
+### Changed
+- On a computer, right-click never shows the browser's own menu (Back, Save as, Print, Inspect). Empty page space gets the tab's own adds (the same as the + button) with Search, Keyboard shortcuts and Settings; a link gets Open link and Copy link; selected text gets Copy; inside a sheet or a board nothing opens. Text fields keep the system's menu for paste and spelling, and Shift+right-click still opens the browser's. In English and Hebrew, in the web and Windows apps; phones keep their long press.
+- A task list in a collection shows its tasks on its card: open ones first, then the ticked ones struck through, six at most with "N more", and each one ticks right there. An empty list says "Nothing here." instead of "All done".
+- A task list's page has a tick on every row, and the list itself has its own tick on its page and on its collection card (ticking it ticks every row), so you can tick and untick there too. Works in English and Hebrew, on phone and computer, in the web, Windows and Android apps.
+- Pick has two tabs, Card and Wheel, in place of the Backlog / My list switch and the Wheel button. On the Wheel each title's slice is sized by its odds; on a computer the odds are listed beside the wheel, and where it lands shows there too, with the wheel left up for another go. On a phone the pick shows under the wheel.
+- A title you pass on (Again on the card, spinning again after the wheel landed on it, Another on Home's Pick for tonight) comes up less: its odds are 1 in (1 + passes), each pass fading out over 30 days, never below a tenth. The card says how many times and until when, with Reset; starting a title clears them. Passes are kept on the title, so they sync, and the bridge's `lifelog_pick` draws with the same odds. This replaces the device's list of the last 60 titles shown. Everything in scope still comes up once before anything repeats.
+- Advanced in the entry and backlog sheets is tidier: each field is its name, its value and a pin beside it. Typing in a value pins it, and unpinning brings back what the sync found. The long explanations are one line now, the Steam App ID's included.
+- A Trello board's task list has no tick of its own any more (its card, its page, collections and the Android Tasks widget), so it can't tick every card at once. Other task lists keep theirs.
+- Notes in a collection show in the Notebook's dated feed too, by their date, like every other note. The collection's chip still opens them as a page of cards by name.
+- The Steam App ID in Advanced shows only for games (a category that looks up games, or an item that's already a Steam app), with no explanation under it and no line above it.
+
+### Fixed
+- Advanced's boxes were 14px on phones, which made iPhones zoom in; they're 44px tall with 16px text like the rest of the sheet.
+- On a short phone screen, the + menu no longer slides under the top bar and hides its first items: it stops below the bar, scrolls, and opens on the items for the tab you're on.
+- On a computer, the tabs keep their names until the search box is down to its smallest size; when they drop to icons, the search box takes all the room they give back.
+- In Hebrew on a narrow computer window, the tabs now drop to icons instead of pushing ⚙ Settings off the left edge.
+- A sync landing while you typed (from your other device, on opening the app, or a price or widget update) took the text box out from under you: the caret was gone and on a phone the keyboard closed. The box now keeps focus, the caret stays where it was and what you typed stays. Works in English and Hebrew, on phone and computer, in the web, Windows and Android apps.
+- On a computer, back and forward (the browser's buttons, a mouse's side buttons) step through Settings' pages, and back from the first page shuts Settings instead of leaving LifeLog. Web and Windows app; on Android the back gesture works as before. Works in English and Hebrew, on phone and wide.
+- Imports match titles loosely, so a Steam wishlist game you already added from RAWG, IGDB or SteamGridDB under a slightly different spelling ("BIOSHOCK™ Remastered" and "Bioshock: Remastered") shows as already in your backlog instead of being added again. Titles in Hebrew or other scripts still match exactly.
+- Wishlist games take Steam's own cover address and genres, so newer games whose art moved on Steam's side no longer come in without a cover.
+- Renaming a category now moves the connections that import into it (Steam wishlist and played games, AniList, Stremio, Hardcover). Before, the Steam wishlist kept the old name and its next sync made that category again, filled with games you already had.
+- A Steam sync whose category no longer exists asks you to choose one instead of making it, and Settings → Connections → Steam says "Pick a category to start" rather than showing the first category as if it were chosen.
+- With a SteamGridDB key set, a wishlist game Steam can't describe (Steam limiting requests used to leave "Steam app 12345") or gave no banner for takes its name and portrait cover from SteamGridDB.
+- Steam wishlist sync no longer looks up every game again each time. A game already in your backlog is asked about only while it's missing its name, cover, release or description (genres, rating and length kept it "unfinished" forever before), and what each lookup found is kept on this device for a month, or a week for games not out yet, so games you skipped aren't looked up again either. A repeat sync of a big wishlist now takes seconds instead of minutes.
+- Games the wishlist sync adds now get their genres from RAWG.
+- The wishlist sync asks RAWG while it asks Steam about the next game, and only slows down once Steam says it's being asked too often, instead of pausing before every game.
+
+### Removed
+- My list, the wheel of your own typed options. Its options were kept on each device only, so they're gone.
+
 ## [0.328.0] - 2026-11-24
 
 ### Added

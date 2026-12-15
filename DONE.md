@@ -13,7 +13,7 @@ Every release that adds a feature adds its line here in the same commit.
 
 - Settings → About → Unreleased builds (Android, Windows): the update bar also offers the newest build of main, served from the site's unreleased/, never the Releases page (0.322.0); on Windows it updates itself and restarts instead of opening the zip (0.328.0)
 - English and Hebrew, picked in Settings → Appearance → Language (System follows the device): the whole app in gender-neutral Hebrew, right to left, with dates and numbers in the language; titles and names stay as typed; the Android widget picker and widget buttons too (0.319.0, widgets 0.323.0)
-- Edit category → Merge into…: a timeline category's entries and backlog items move into another and it goes; ones already there under the same title are combined (the one there keeps what the other had that it lacked) or kept as both, with Undo; bridge lifelog_merge_categories (unreleased)
+- Edit category → Merge into…: a timeline category's entries and backlog items move into another and it goes; ones already there under the same title are combined (the one there keeps what the other had that it lacked) or kept as both, with Undo; bridge lifelog_merge_categories (0.329.0)
 - The + menu fits a short phone screen: it stops under the top bar, scrolls, and opens on the current tab's items (next release)
 - Five tabs: Home, and Notebook, Timeline, Backlog, Ledger, each with modes (0.126.0, Home 0.306.0; Travel taken out 0.316.0)
 - Home in the middle of the bar, where a fresh start opens: In progress covers, Coming up for two weeks (releases and episodes known to the day, recurring charges, habits left), a synced scratchpad with Make a note, notes pinned from a note's ⋯ menu; sections ordered and hidden under View (0.306.0)
@@ -47,7 +47,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Folds (Advanced, Insights, a place's hours) grow open and shut (0.284.1)
 - Notices stack as pills (0.267.2)
 - Lucide icons everywhere, no emoji in the UI, and the timeline-pin app icon (0.247.0)
-- Right-click menus on a computer: Timeline, In progress, Backlog, Ledger, notes, boards and habits rows have their own actions, Select starts selecting, and with items selected it acts on all of them (0.305.0); everywhere else the app's own menu instead of the browser's: the tab's adds, Search, Keyboard shortcuts and Settings, Open/Copy link on links, Copy on selected text, nothing inside sheets; text fields and Shift+right-click keep the system's (unreleased)
+- Right-click menus on a computer: Timeline, In progress, Backlog, Ledger, notes, boards and habits rows have their own actions, Select starts selecting, and with items selected it acts on all of them (0.305.0); everywhere else the app's own menu instead of the browser's: the tab's adds, Search, Keyboard shortcuts and Settings, Open/Copy link on links, Copy on selected text, nothing inside sheets; text fields and Shift+right-click keep the system's (0.329.0)
 - Dropdowns open the app's own list in every theme: a menu under the field on a computer, a sheet from the bottom on a phone, arrow keys and type-to-jump included (0.307.0)
 - "New version ready" with a Reload button (0.118.0) and a close button (0.316.0)
 - Activity: everything that takes a while in one list, with a ring or pill while it runs (0.244.0)
@@ -65,7 +65,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Started month, for things that took more than one month (0.95.0)
 - One date picker each for Started and Finished, in that order; the day is saved, not shown yet (0.281.0); Started on the left, Finished on the right (0.307.1)
 - Notes carry over between the Backlog and the Timeline both ways (0.51.0, 0.281.0)
-- In progress card at the top, with ✓ Done logging the months it took (0.218.0); the start date can be changed in the item's sheet (unreleased)
+- In progress card at the top, with ✓ Done logging the months it took (0.218.0); the start date can be changed in the item's sheet (0.329.0)
 - An episode count on In progress items: + on the row, − and + in the sheet, per category (0.292.0)
 - A count kept from In progress shows on the item's Backlog row (Ep 7, Ch 12) (0.298.0)
 - Move an entry back to the Backlog (0.51.0)
@@ -103,7 +103,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Choose what a category's items offer: In progress, Bought, Author (0.267.0), Episode count (0.292.0)
 - Sort control inside each band: name, release date, price, length, reviews (0.157.0, 0.287.0, unreleased)
 - Show filter: Starred, Bought, Not bought, Price alert, stacking (0.285.0, 0.286.0)
-- Pick, one sheet for a backlog draw, scoped by category, Starred, Bought and length, with Start (0.82.0, 0.105.0, 0.110.0, 0.296.0); Card and Wheel tabs, the wheel's slices sized by odds with the odds and then the pick beside it on a computer, and titles you pass on come up less for a month, synced, with Reset; My list removed (unreleased)
+- Pick, one sheet for a backlog draw, scoped by category, Starred, Bought and length, with Start (0.82.0, 0.105.0, 0.110.0, 0.296.0); Card and Wheel tabs, the wheel's slices sized by odds with the odds and then the pick beside it on a computer, and titles you pass on come up less for a month, synced, with Reset; My list removed (0.329.0)
 - Covers layout under View, in every mode: cover art with marks for starred, bought and price alert (0.289.0, 0.290.0)
 - Hover a cover on a computer for its release, scores, How Long to Beat times or length, and price if not bought (0.295.0)
 - Open on a title suggestion you already have, from the Add sheets, instead of adding a second copy (0.295.0)
@@ -122,7 +122,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Airing state on TMDB shows in Discover and on the In progress card (0.280.0)
 
 ## Media lookups
-- Covers and details look themselves up: typing a new Timeline entry's or Backlog item's title brings its online matches under your own titles once you pause, with Look up hidden while adding (an opened item keeps it); Timeline/Backlog View → Covers and details → When I tap Look up turns it off, per device (unreleased)
+- Covers and details look themselves up: typing a new Timeline entry's or Backlog item's title brings its online matches under your own titles once you pause, with Look up hidden while adding (an opened item keeps it); Timeline/Backlog View → Covers and details → When I tap Look up turns it off, per device (0.329.0)
 
 - A media source per category, with a fallback source (0.9.5, 0.54.0)
 - Sources: RAWG, TMDB, AniList, Jikan, Open Library, Google Books, MusicBrainz, Steam, SteamGridDB (0.9.5, 0.11.0, 0.18.0, 0.74.0)
@@ -132,7 +132,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Discover card switch between a category's lists (RAWG or IGDB, NYT bestsellers or Hardcover), remembered per device (0.313.0)
 - Sync button shows matches from both sources as each answers (0.88.0, 0.99.3)
 - Season and book markers stripped before searching (0.48.0)
-- Advanced: keep my own value, set a Steam App ID by hand (0.100.0, 0.111.0); one row per field with a pin, typing pins it, Steam App ID only for games (unreleased)
+- Advanced: keep my own value, set a Steam App ID by hand (0.100.0, 0.111.0); one row per field with a pin, typing pins it, Steam App ID only for games (0.329.0)
 - Release dates re-checked, keeping up with airing shows (0.98.0, 0.265.0)
 - Re-checked again on the day an episode or a release is due, and the day after (0.271.0)
 - Source choices and API keys sync between devices (0.16.0, 0.17.0)
@@ -148,7 +148,7 @@ Every release that adds a feature adds its line here in the same commit.
 ## Imports and exports
 
 - Steam wishlist import, with automatic checks and retries (0.59.0, 0.60.0, 0.61.0)
-- Steam wishlist sync asks only about new games: a game already in the backlog is looked up again only while it misses its name, cover, release or blurb, and what each lookup found is kept on the device for a month (a week for unreleased games), skipped games included; RAWG is asked alongside Steam, and the sync slows down only once Steam says so; titles match loosely so a game added from another source isn't added twice, and covers and genres come from Steam's own details (unreleased)
+- Steam wishlist sync asks only about new games: a game already in the backlog is looked up again only while it misses its name, cover, release or blurb, and what each lookup found is kept on the device for a month (a week for unreleased games), skipped games included; RAWG is asked alongside Steam, and the sync slows down only once Steam says so; titles match loosely so a game added from another source isn't added twice, and covers and genres come from Steam's own details (0.329.0)
 - Steam games you've played, with a minimum play time (0.253.0, 0.255.0)
 - AniList: every list, Completed as timeline history, Paused and Dropped as dropped (0.73.0, 0.265.0, 0.268.0)
 - AniList both ways: applied automatically (every open to monthly), episode counts, starts, finishes and drops sent back once signed in, newer change wins (0.292.0)
@@ -227,7 +227,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Expenses by year and month with a running total per month (0.20.0, 0.32.0, 0.34.0)
 - Amount field does basic math, and takes a pasted price with its currency (0.93.0, 0.228.0)
 - Spend in another currency, with rates looked up for the expense's date (0.146.0, 0.160.0)
-- Rates look themselves up: a foreign expense, a new plan in another currency or a past charge on its plan's fallback fills the rate as you pick the currency or date, never over one you typed, with Look up hidden unless a lookup fails; Ledger View → Exchange rates → When I tap Look up turns it off, per device (unreleased)
+- Rates look themselves up: a foreign expense, a new plan in another currency or a past charge on its plan's fallback fills the rate as you pick the currency or date, never over one you typed, with Look up hidden unless a lookup fails; Ledger View → Exchange rates → When I tap Look up turns it off, per device (0.329.0)
 - Recurring expenses: weekly, monthly, yearly, with a charged-on day (0.24.0, 0.228.0)
 - Charged on for weekly (a weekday) and yearly (a month and day) plans too (0.283.0)
 - Edit or skip one occurrence, link past expenses (0.57.0, 0.84.0, 0.56.0)
