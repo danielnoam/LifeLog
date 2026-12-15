@@ -89,6 +89,8 @@ const SEED = {
   await settle(page);
   check("picking a foreign currency fills the rate with no tap", await val(page, "#finRate") === rateFor(day), { rate: await val(page, "#finRate"), asked });
   check("for the expense's own date", asked.some((u) => u.includes("/v1/" + day + "?")), asked);
+  check("Look up is hidden while the rate looks itself up",
+    await page.evaluate(() => document.querySelector("#finRateFetchBtn").hidden));
   check("and the preview names where it came from",
     /ECB/.test(await page.evaluate(() => document.querySelector("#finFxPreview").textContent)));
 
@@ -123,6 +125,7 @@ const SEED = {
   const quiet = await page.evaluate(() => ({ rate: document.querySelector("#finRate").value,
     toast: [...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" | ") }));
   check("with the services down the box stays empty and no toast shouts", quiet.rate === "" && !/Couldn't reach/.test(quiet.toast), quiet);
+  check("and Look up comes back, to ask again", await page.evaluate(() => !document.querySelector("#finRateFetchBtn").hidden));
   dead = false;
   await page.evaluate(() => { document.querySelector("#financeModal").hidden = true; });
 
@@ -178,6 +181,7 @@ const SEED = {
   await settle(page);
   await setSelect(page, "#finCurrency", "CHF");
   await settle(page);
+  check("turned off, Look up shows", await page.evaluate(() => !document.querySelector("#finRateFetchBtn").hidden));
   check("turned off, picking a currency asks nothing", (await val(page, "#finRate")) === "" && !asked.length, asked);
   await page.evaluate(() => document.querySelector("#finRateFetchBtn").click());
   await settle(page);

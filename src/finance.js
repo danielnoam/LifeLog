@@ -1938,6 +1938,7 @@
     $("#financeModal").hidden = false;
     markAutoRate($("#finRate"), "");
     delete $("#finRate").dataset.autoKey;
+    delete $("#finRate").dataset.autoFailed;
     autoFinanceRate();
   }
 
@@ -2178,6 +2179,7 @@
     applyRecurringCurrencyUI();
     markAutoRate($("#recRate"), "");
     delete $("#recRate").dataset.autoKey;
+    delete $("#recRate").dataset.autoFailed;
     autoRecurringRate();
     fillCategorySelect($("#recCategory"), state.data.financeCategories,
       editing ? subKey(rec.category, rec.subcategory)
@@ -2526,6 +2528,7 @@
     const ownRate = extra ? !!occ.extraId : !!(rec.rates && rec.rates[occ.date]);
     markAutoRate($("#recOccRate"), ownRate || !ofx ? "" : ofx.rate);
     delete $("#recOccRate").dataset.autoKey;
+    delete $("#recOccRate").dataset.autoFailed;
     autoOccRate();
   }
   // The occurrence editor's preview, which unlike the template's is about
@@ -3568,24 +3571,30 @@
   // With the Ledger's "Exchange rates" option on its default, a rate box
   // fills itself whenever it is empty or still holds a rate nobody chose (a
   // plan's fallback, or what this did a moment ago) and the currency or date
-  // changes. A rate you typed is never replaced. A failure says nothing: the
-  // Look up button beside the box is still there, and still says why.
+  // changes. A rate you typed is never replaced. Look up is hidden while
+  // this is on, and comes back only when a lookup fails, so there is still a
+  // way to ask again once you're back online.
   let autoRateSeq = 0;
   function markAutoRate(box, rate) {
     if (rate === "" || rate == null) delete box.dataset.autoRate;
     else box.dataset.autoRate = String(rate);
   }
-  async function autoRate(box, label, code, date, onRate) {
+  async function autoRate(box, label, btn, code, date, onRate) {
     const seq = String(++autoRateSeq);
     box.dataset.autoSeq = seq;
-    if (state.visual.autoRates === "button" || label.hidden) return;
+    const auto = state.visual.autoRates !== "button";
+    if (!auto || box.dataset.autoFailed !== code + "|" + date) btn.hidden = auto;
+    if (!auto || label.hidden) return;
     const home = homeCurrency();
     if (!code || code === home) return;
     const before = box.value.trim();
     if (before && before !== box.dataset.autoRate) return;
     if (before && box.dataset.autoKey === code + "|" + date) return;
     const got = await fetchRate(code, home, date).catch(() => null);
-    if (!got || box.dataset.autoSeq !== seq || label.hidden || box.value.trim() !== before) return;
+    if (box.dataset.autoSeq !== seq) return;
+    if (!got) { box.dataset.autoFailed = code + "|" + date; btn.hidden = false; return; }
+    delete box.dataset.autoFailed;
+    if (label.hidden || box.value.trim() !== before) return;
     box.value = got.rate;
     markAutoRate(box, got.rate);
     box.dataset.autoKey = code + "|" + date;
@@ -3593,15 +3602,16 @@
     onRate(got);
   }
   const autoFinanceRate = () =>
-    autoRate($("#finRate"), $("#finRateLabel"), $("#finCurrency").value, $("#finDate").value, applyFinanceCurrencyUI);
+    autoRate($("#finRate"), $("#finRateLabel"), $("#finRateFetchBtn"), $("#finCurrency").value, $("#finDate").value, applyFinanceCurrencyUI);
   const autoRecurringRate = () =>
-    autoRate($("#recRate"), $("#recRateLabel"), $("#recCurrency").value, todayStr(), applyRecurringCurrencyUI);
+    autoRate($("#recRate"), $("#recRateLabel"), $("#recRateFetchBtn"), $("#recCurrency").value, todayStr(), applyRecurringCurrencyUI);
   function autoOccRate() {
     const m = /\(([A-Z]{3})\)/.exec($("#recOccAmountLabel").textContent);
     const date = $("#recOccDate").value;
-    // A charge still to come has no rate yet; the plan's fallback stands.
-    if (!m || !date || date > todayStr()) return;
-    autoRate($("#recOccRate"), $("#recOccRateLabel"), m[1], date, applyRecurringOccCurrencyUI);
+    // A charge still to come has no rate yet; the plan's fallback stands,
+    // and Look up is there for whoever wants today's instead.
+    if (!m || !date || date > todayStr()) { $("#recOccRateFetchBtn").hidden = false; return; }
+    autoRate($("#recOccRate"), $("#recOccRateLabel"), $("#recOccRateFetchBtn"), m[1], date, applyRecurringOccCurrencyUI);
   }
 
   function openConvertModal(proj) {

@@ -1257,6 +1257,7 @@
     $("#backlogSummaries").value = state.visual.backlogSummaries || "show";
     $("#ledgerMonthSummary").value = state.visual.ledgerMonthSummary || "show";
     $("#autoRates").value = state.visual.autoRates;
+    $("#autoMediaSearch").value = state.visual.autoMediaSearch;
     $("#timelineMonthSummary").value = state.visual.timelineMonthSummary || "hide";
     $("#backlogCounts").value = state.visual.backlogCounts;
     $("#outTodaySheet").value = state.visual.outTodaySheet || "show";
@@ -2188,6 +2189,10 @@
     $("#ledgerMonthSummary").onchange = onMonthSummaryChange;
     $("#autoRates").onchange = () => {
       state.visual.autoRates = $("#autoRates").value;
+      saveVisualSettings(state.visual);
+    };
+    $("#autoMediaSearch").onchange = () => {
+      state.visual.autoMediaSearch = $("#autoMediaSearch").value;
       saveVisualSettings(state.visual);
     };
     $("#timelineMonthSummary").onchange = onMonthSummaryChange;

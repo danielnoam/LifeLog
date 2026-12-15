@@ -45,7 +45,8 @@ because something shipped broken that no unit test could have caught:
 | `igdbtimes` | IGDB's time-to-beat fills the game-times strip for a Steam game How Long to Beat doesn't know and for an IGDB game; nothing is asked of IGDB without its keys |
 | `pollpeek` | a poll reads lifelog.json only when the folder listing says its sha moved; the error log in Settings → About |
 | `recurtools` | a pasted price's currency, a monthly plan's charge day and its overrides following it, the link offer ticking only lookalikes, plans merging into one history (overlap kept as one-off charges, one row in the list), Undo putting them back, adding and deleting a one-off charge, and a merged bill as one bar in the Summary |
-| `autorates` | rates that look themselves up: on a currency or date change, never over a typed rate, quietly when the services are down, a past charge on the fallback, and the View option that turns it off |
+| `automedia` | a new title's online matches come by themselves after a pause in typing, under your own titles, in the Timeline and the Backlog; Look up hidden while adding, kept on an opened item; nothing stale lands; the View option turns it off |
+| `autorates` | rates that look themselves up: on a currency or date change, never over a typed rate, quietly when the services are down, a past charge on the fallback, Look up hidden while on and back after a failure, and the View option that turns it off |
 | `fxrate` | rate lookup: URLs, fallback order, date pinning, precision, and the hint's spacing |
 | `bandfold` | each set-aside band folds on its own setting, and an all-one-band category still gets a bar |
 | `backlogcount` | an episode count kept when an item goes back to the Backlog, shown on its row (Ep/Ch) in the rich and plain rows, and only where the category counts |

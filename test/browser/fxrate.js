@@ -70,6 +70,8 @@ const clickFetch = async (page) => {
   await page.evaluate((seed) => {
     localStorage.setItem("lifelog-ui-v1", JSON.stringify({ view: "finance", financeMode: "entries" }));
     localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
+    // The button's own behaviour; rates that look themselves up are autorates.js's.
+    localStorage.setItem("lifelog-visual-settings-v1", JSON.stringify({ autoRates: "button" }));
   }, SEED);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(500);

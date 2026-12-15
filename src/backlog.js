@@ -20,7 +20,7 @@
     toggleBulkCategoryAll, attachLongPressSelect, sortSelect, openEntryModal,
     startBulkRun, markBulkItem, finishBulkRun, bulkStopping,
     fillCategorySelect, wireCategorySelect, titleSuggestions,
-    backlogSuggestions, makeMediaAcItem, fetchMediaMatch, renderStreamedSuggestions,
+    backlogSuggestions, makeMediaAcItem, fetchMediaMatch, renderStreamedSuggestions, scheduleMediaSearch,
     pickDetails, updateSyncBtnVisibility, showSyncStatus,
     categoryShows, authorOf, titleWithAuthor, setAuthorField, fillAuthor, clearSyncedAuthor,
     pinnedAuthor, saveAuthor, wireAuthorField,
@@ -41,7 +41,7 @@
       toggleBulkCategoryAll, attachLongPressSelect, sortSelect, openEntryModal,
       startBulkRun, markBulkItem, finishBulkRun, bulkStopping,
       fillCategorySelect, wireCategorySelect, titleSuggestions,
-      backlogSuggestions, makeMediaAcItem, fetchMediaMatch, renderStreamedSuggestions,
+      backlogSuggestions, makeMediaAcItem, fetchMediaMatch, renderStreamedSuggestions, scheduleMediaSearch,
       pickDetails, updateSyncBtnVisibility, showSyncStatus,
       categoryShows, authorOf, titleWithAuthor, setAuthorField, fillAuthor, clearSyncedAuthor,
       pinnedAuthor, saveAuthor, wireAuthorField,
@@ -696,14 +696,17 @@
     const list = $("#bTitleSuggest");
     const keys = state.data.settings.mediaKeys || DEFAULT_SETTINGS.mediaKeys;
     const btn = $("#bSyncBtn");
-    await renderStreamedSuggestions(list, title, category, async (r) => {
-      // The list goes and the button keeps spinning while the pick's details
-      // load, so a slow source reads as working rather than as a dead tap.
-      list.hidden = true;
-      btn.classList.add("busy");
-      try { await applyMediaResult(r, keys); } finally { btn.classList.remove("busy"); }
-    }, btn, pinnedAuthor("b"));
+    await renderStreamedSuggestions(list, title, category, (r) => pickBacklogMatch(r, keys), btn, pinnedAuthor("b"));
   }
+  // The list goes and the button keeps spinning while the pick's details
+  // load, so a slow source reads as working rather than as a dead tap.
+  async function pickBacklogMatch(r, keys) {
+    const btn = $("#bSyncBtn");
+    $("#bTitleSuggest").hidden = true;
+    btn.classList.add("busy");
+    try { await applyMediaResult(r, keys || state.data.settings.mediaKeys || DEFAULT_SETTINGS.mediaKeys); } finally { btn.classList.remove("busy"); }
+  }
+  const scheduleBacklogSearch = () => scheduleMediaSearch("b", backlogSyncLocked, (r) => pickBacklogMatch(r));
 
   function unsyncBacklogItem() {
     clearMediaFields();
@@ -711,6 +714,7 @@
     backlogSyncLocked = false;
     setBacklogCover();
     $("#bTitleSuggest").hidden = true;
+    scheduleBacklogSearch();
   }
 
   // ---------- release dates ----------
@@ -3829,8 +3833,8 @@
     $("#bStartedBtn").onclick = toggleStarted;
     $("#bProgressDown").onclick = () => nudgeProgressField(-1);
     $("#bProgressUp").onclick = () => nudgeProgressField(1);
-    $("#bTitle").oninput = renderBacklogTitleSuggestions;
-    $("#bCategory").onchange = () => { updateSyncBtnVisibility("b", $("#bCategory").value); updateStateButtons(); };
+    $("#bTitle").oninput = () => { renderBacklogTitleSuggestions(); scheduleBacklogSearch(); };
+    $("#bCategory").onchange = () => { updateSyncBtnVisibility("b", $("#bCategory").value); updateStateButtons(); scheduleBacklogSearch(); };
     wireAuthorField("b");
     $("#bSyncBtn").onclick = syncBacklogTitle;
     $("#bUnsyncBtn").onclick = unsyncBacklogItem;
