@@ -5042,7 +5042,7 @@ html.force-mobile .view-options-overlay[hidden] > .modal { translate: 0 100%; }
    and tapping a label only focuses its select, it doesn't open it. */
 #noteModal .nv-cat select, #taskModal .nv-cat select {
   --nv-cat-lead: calc(var(--space-8) + 8px + var(--space-6));
-  position: relative; padding-block: 14px !important; padding-inline: var(--nv-cat-lead) 24px !important;
+  position: relative; padding-block: 14px !important; min-height: 44px; box-sizing: border-box; padding-inline: var(--nv-cat-lead) 24px !important;
   margin-block: -14px; margin-inline: calc(-1 * var(--nv-cat-lead)) calc(-1 * var(--space-4));
 }
 .nv-cat-static { cursor: default; padding-inline-end: var(--space-10); }
