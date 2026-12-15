@@ -1936,6 +1936,10 @@
     $("#deleteFinanceBtn").hidden = !editing;
     applyFinanceModalUI();
     $("#financeModal").hidden = false;
+    markAutoRate($("#finRate"), "");
+    delete $("#finRate").dataset.autoKey;
+    delete $("#finRate").dataset.autoFailed;
+    autoFinanceRate();
   }
 
   const ADD_PROJECT_OPTION = "__add_project__";
@@ -2173,6 +2177,10 @@
     fillCurrencySelect($("#recCurrency"), recFx ? recFx.currency : (p.currency || homeCurrency()));
     $("#recRate").value = recFx ? recFx.rate : (p.rate || "");
     applyRecurringCurrencyUI();
+    markAutoRate($("#recRate"), "");
+    delete $("#recRate").dataset.autoKey;
+    delete $("#recRate").dataset.autoFailed;
+    autoRecurringRate();
     fillCategorySelect($("#recCategory"), state.data.financeCategories,
       editing ? subKey(rec.category, rec.subcategory)
         : (p.category ? subKey(p.category, p.subcategory) : (state.data.financeCategories[0] && state.data.financeCategories[0].name)));
@@ -2515,6 +2523,13 @@
     // Opened from the plan's own sheet, the template is already right there.
     $("#editRecTemplateBtn").hidden = !$("#recurringModal").hidden;
     $("#recurringOccModal").hidden = false;
+    // The box opens on the plan's fallback unless this date has a rate of its
+    // own; a fallback is nobody's choice for this day, so it may be replaced.
+    const ownRate = extra ? !!occ.extraId : !!(rec.rates && rec.rates[occ.date]);
+    markAutoRate($("#recOccRate"), ownRate || !ofx ? "" : ofx.rate);
+    delete $("#recOccRate").dataset.autoKey;
+    delete $("#recOccRate").dataset.autoFailed;
+    autoOccRate();
   }
   // The occurrence editor's preview, which unlike the template's is about
   // one real date, so it states a figure rather than a fallback.
@@ -3553,6 +3568,52 @@
     }
   }
 
+  // With the Ledger's "Exchange rates" option on its default, a rate box
+  // fills itself whenever it is empty or still holds a rate nobody chose (a
+  // plan's fallback, or what this did a moment ago) and the currency or date
+  // changes. A rate you typed is never replaced. Look up is hidden while
+  // this is on, and comes back only when a lookup fails, so there is still a
+  // way to ask again once you're back online.
+  let autoRateSeq = 0;
+  function markAutoRate(box, rate) {
+    if (rate === "" || rate == null) delete box.dataset.autoRate;
+    else box.dataset.autoRate = String(rate);
+  }
+  async function autoRate(box, label, btn, code, date, onRate) {
+    const seq = String(++autoRateSeq);
+    box.dataset.autoSeq = seq;
+    const auto = state.visual.autoRates !== "button";
+    if (!auto || box.dataset.autoFailed !== code + "|" + date) btn.hidden = auto;
+    if (!auto || label.hidden) return;
+    const home = homeCurrency();
+    if (!code || code === home) return;
+    const before = box.value.trim();
+    if (before && before !== box.dataset.autoRate) return;
+    if (before && box.dataset.autoKey === code + "|" + date) return;
+    const got = await fetchRate(code, home, date).catch(() => null);
+    if (box.dataset.autoSeq !== seq) return;
+    if (!got) { box.dataset.autoFailed = code + "|" + date; btn.hidden = false; return; }
+    delete box.dataset.autoFailed;
+    if (label.hidden || box.value.trim() !== before) return;
+    box.value = got.rate;
+    markAutoRate(box, got.rate);
+    box.dataset.autoKey = code + "|" + date;
+    lastFx = { code, rate: got.rate, date: got.date, source: got.source };
+    onRate(got);
+  }
+  const autoFinanceRate = () =>
+    autoRate($("#finRate"), $("#finRateLabel"), $("#finRateFetchBtn"), $("#finCurrency").value, $("#finDate").value, applyFinanceCurrencyUI);
+  const autoRecurringRate = () =>
+    autoRate($("#recRate"), $("#recRateLabel"), $("#recRateFetchBtn"), $("#recCurrency").value, todayStr(), applyRecurringCurrencyUI);
+  function autoOccRate() {
+    const m = /\(([A-Z]{3})\)/.exec($("#recOccAmountLabel").textContent);
+    const date = $("#recOccDate").value;
+    // A charge still to come has no rate yet; the plan's fallback stands,
+    // and Look up is there for whoever wants today's instead.
+    if (!m || !date || date > todayStr()) { $("#recOccRateFetchBtn").hidden = false; return; }
+    autoRate($("#recOccRate"), $("#recOccRateLabel"), $("#recOccRateFetchBtn"), m[1], date, applyRecurringOccCurrencyUI);
+  }
+
   function openConvertModal(proj) {
     convertingProject = proj;
     const codes = projectCurrencies(proj);
@@ -4283,7 +4344,9 @@
         if (pfx && pfx.currency === code) $("#finRate").value = pfx.rate;
       }
       applyFinanceCurrencyUI();
+      autoFinanceRate();
     };
+    $("#finDate").addEventListener("change", autoFinanceRate);
     $("#finRate").oninput = applyFinanceCurrencyUI;
     $("#finRateFetchBtn").onclick = () =>
       runRateLookup($("#finRateFetchBtn"), $("#finCurrency").value, $("#finDate").value, (got) => {
@@ -4295,7 +4358,7 @@
     // The recurring form's three, mirroring the expense form's above. Its
     // "Look up" asks for today's rate rather than a date's: a plan has no one
     // date, and this box is the fallback for dates that have no rate yet.
-    $("#recCurrency").onchange = applyRecurringCurrencyUI;
+    $("#recCurrency").onchange = () => { applyRecurringCurrencyUI(); autoRecurringRate(); };
     $("#recInterval").onchange = () => fillChargeOn(null);
     $("#recStart").addEventListener("change", () => {
       if ($("#recStart").value && $("#recChargeDay").dataset.followsStart === "true") fillChargeOn(null);
@@ -4325,6 +4388,7 @@
     // And the occurrence editor's, where the date is known, so the lookup
     // asks for the rate that day actually had.
     $("#recOccRate").oninput = applyRecurringOccCurrencyUI;
+    $("#recOccDate").addEventListener("change", autoOccRate);
     $("#recOccAmount").addEventListener("input", applyRecurringOccCurrencyUI);
     $("#recOccRateFetchBtn").onclick = () => {
       const rec = state.data.recurringExpenses.find((x) => x.id === $("#recOccRecId").value);

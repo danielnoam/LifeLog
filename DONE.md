@@ -122,6 +122,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Airing state on TMDB shows in Discover and on the In progress card (0.280.0)
 
 ## Media lookups
+- Covers and details look themselves up: typing a new Timeline entry's or Backlog item's title brings its online matches under your own titles once you pause, with Look up hidden while adding (an opened item keeps it); Timeline/Backlog View → Covers and details → When I tap Look up turns it off, per device (unreleased)
 
 - A media source per category, with a fallback source (0.9.5, 0.54.0)
 - Sources: RAWG, TMDB, AniList, Jikan, Open Library, Google Books, MusicBrainz, Steam, SteamGridDB (0.9.5, 0.11.0, 0.18.0, 0.74.0)
@@ -226,6 +227,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Expenses by year and month with a running total per month (0.20.0, 0.32.0, 0.34.0)
 - Amount field does basic math, and takes a pasted price with its currency (0.93.0, 0.228.0)
 - Spend in another currency, with rates looked up for the expense's date (0.146.0, 0.160.0)
+- Rates look themselves up: a foreign expense, a new plan in another currency or a past charge on its plan's fallback fills the rate as you pick the currency or date, never over one you typed, with Look up hidden unless a lookup fails; Ledger View → Exchange rates → When I tap Look up turns it off, per device (unreleased)
 - Recurring expenses: weekly, monthly, yearly, with a charged-on day (0.24.0, 0.228.0)
 - Charged on for weekly (a weekday) and yearly (a month and day) plans too (0.283.0)
 - Edit or skip one occurrence, link past expenses (0.57.0, 0.84.0, 0.56.0)

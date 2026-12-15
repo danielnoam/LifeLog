@@ -1256,6 +1256,8 @@
     $("#backlogCoverSize").value = state.visual.backlogCoverSize || "big";
     $("#backlogSummaries").value = state.visual.backlogSummaries || "show";
     $("#ledgerMonthSummary").value = state.visual.ledgerMonthSummary || "show";
+    $("#autoRates").value = state.visual.autoRates;
+    $("#autoMediaSearch").value = state.visual.autoMediaSearch;
     $("#timelineMonthSummary").value = state.visual.timelineMonthSummary || "hide";
     $("#backlogCounts").value = state.visual.backlogCounts;
     $("#outTodaySheet").value = state.visual.outTodaySheet || "show";
@@ -2185,6 +2187,14 @@
     $("#backlogFoldUnreleased").onchange = onBandFoldChange;
     $("#backlogFoldDropped").onchange = onBandFoldChange;
     $("#ledgerMonthSummary").onchange = onMonthSummaryChange;
+    $("#autoRates").onchange = () => {
+      state.visual.autoRates = $("#autoRates").value;
+      saveVisualSettings(state.visual);
+    };
+    $("#autoMediaSearch").onchange = () => {
+      state.visual.autoMediaSearch = $("#autoMediaSearch").value;
+      saveVisualSettings(state.visual);
+    };
     $("#timelineMonthSummary").onchange = onMonthSummaryChange;
     for (const [id, key] of [["#noteLineNumbers", "noteLineNumbers"], ["#noteTextSize", "noteTextSize"], ["#noteOpenIn", "noteOpenIn"]]) {
       $(id).onchange = () => {

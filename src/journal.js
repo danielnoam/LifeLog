@@ -1601,8 +1601,16 @@
   // click with no visible response reads as slower than it is — and each
   // source's matches are appended as it answers. Rows are only ever appended
   // above that line, so nothing already on screen moves under the pointer.
-  async function renderStreamedSuggestions(list, title, category, onPick, btn, author) {
-    list.innerHTML = "";
+  // opts.token: a search that started by itself as you typed. Its matches go
+  // under what the list already shows (your own titles), it stops the moment
+  // the title changes again, and finding nothing says nothing.
+  async function renderStreamedSuggestions(list, title, category, onPick, btn, author, opts) {
+    const token = (opts && opts.token) || String(++autoMediaSeq);
+    const auto = !!(opts && opts.token);
+    list.dataset.mediaTok = token;
+    const live = () => list.dataset.mediaTok === token;
+    if (!auto) list.innerHTML = "";
+    let divided = !auto || !list.children.length;
     const waiting = new Set();
     let pendingRow = null;
     const syncPending = () => {
@@ -1619,14 +1627,23 @@
     if (btn) btn.classList.add("busy");
     try {
       const total = await streamMediaSuggestions(title, category, {
-        onStart: (sources) => { sources.forEach((s) => waiting.add(s)); syncPending(); },
+        onStart: (sources) => {
+          if (!live()) return;
+          if (!divided) { list.appendChild(el("div", "ac-divider")); divided = true; }
+          sources.forEach((s) => waiting.add(s)); syncPending();
+        },
         onBatch: (results, sourceKey) => {
+          if (!live()) return;
           if (pendingRow) { pendingRow.remove(); pendingRow = null; }
           results.forEach((r) => list.appendChild(makeMediaAcItem(r, () => onPick(r))));
           waiting.delete(sourceKey);
           syncPending();
         },
       }, author);
+      if (auto) {
+        if (live() && pendingRow) { pendingRow.remove(); pendingRow = null; list.hidden = !list.children.length; }
+        return total;
+      }
       if (!total) {
         list.hidden = true;
         const err = window.LifeLogMedia && window.LifeLogMedia.getLastError();
@@ -1636,6 +1653,30 @@
     } finally {
       if (btn) btn.classList.remove("busy");
     }
+  }
+
+  // Timeline and Backlog View → Covers & details. On (the default), a new
+  // title's online matches come by themselves once you stop typing, under
+  // your own titles, and Look up is hidden while adding. An item you open
+  // keeps the button: matching an existing one is a choice, not a keystroke.
+  const AUTO_MEDIA_MS = 700;
+  let autoMediaSeq = 0;
+  const autoMediaTimers = {};
+  const autoMediaOn = () => state.visual.autoMediaSearch !== "button";
+  function scheduleMediaSearch(prefix, locked, onPick) {
+    const list = $("#" + prefix + "TitleSuggest");
+    const token = String(++autoMediaSeq);
+    list.dataset.mediaTok = token;
+    clearTimeout(autoMediaTimers[prefix]);
+    if (!autoMediaOn() || locked) return;
+    const category = $("#" + prefix + "Category").value;
+    if ((state.data.settings.mediaCategorySources || {})[category] === "steam" || !hasMediaSourceFor(category)) return;
+    const title = $("#" + prefix + "Title").value.trim();
+    if (title.length < 3) return;
+    autoMediaTimers[prefix] = setTimeout(() => {
+      if (list.dataset.mediaTok !== token) return;
+      renderStreamedSuggestions(list, title, category, onPick, $("#" + prefix + "SyncBtn"), pinnedAuthor(prefix), { token });
+    }, AUTO_MEDIA_MS);
   }
 
   function makeMediaAcItem(r, onPick) {
@@ -1691,7 +1732,8 @@
   function updateSyncBtnVisibility(prefix, category) {
     const isSteam = (state.data.settings.mediaCategorySources || {})[category] === "steam";
     const btn = $("#" + prefix + "SyncBtn");
-    if (btn) btn.hidden = isSteam || !hasMediaSourceFor(category);
+    const adding = !$(prefix === "b" ? "#backlogId" : "#entryId").value;
+    if (btn) btn.hidden = isSteam || !hasMediaSourceFor(category) || (adding && autoMediaOn());
     const authorWrap = $("#" + prefix + "AuthorWrap");
     if (authorWrap) authorWrap.hidden = !categoryShows(category).author;
     if (prefix === "f") $("#moveToProgressBtn").hidden = !categoryShows(category).inProgress;
@@ -1873,9 +1915,12 @@
     const title = $("#fTitle").value.trim();
     const category = $("#fCategory").value;
     if (!title) return;
+    await renderStreamedSuggestions($("#fTitleSuggest"), title, category, pickEntryMatch, $("#fSyncBtn"), pinnedAuthor("f"));
+  }
+  async function pickEntryMatch(r) {
     const list = $("#fTitleSuggest");
     const keys = state.data.settings.mediaKeys || DEFAULT_SETTINGS.mediaKeys;
-    await renderStreamedSuggestions(list, title, category, async (r) => {
+    {
       // Picking a match adopts that media's title, and locks the link so a
       // later title edit won't drop it (only "✕ Unsync" does).
       $("#fTitle").value = r.title;
@@ -1893,8 +1938,9 @@
         setEntryCover(r.coverUrl, mediaId, mediaSource, extras.length || r.length || "",
           extras.genres.length ? extras.genres : (r.genres || []), r.externalRating || "");
       } finally { btn.classList.remove("busy"); }
-    }, $("#fSyncBtn"), pinnedAuthor("f"));
+    }
   }
+  const scheduleEntrySearch = () => scheduleMediaSearch("f", entrySyncLocked, pickEntryMatch);
 
   function unsyncEntry() {
     setEntryCover("", "", "", "", [], "");
@@ -1902,6 +1948,7 @@
     $("#fSteamAppId").value = "";
     entrySyncLocked = false;
     $("#fTitleSuggest").hidden = true;
+    scheduleEntrySearch();
   }
 
   async function saveEntryFromForm(ev) {
@@ -2508,8 +2555,8 @@
     $("#deleteEntryBtn").onclick = deleteCurrentEntry;
     $("#moveToBacklogBtn").onclick = () => moveEntryToBacklog(false);
     $("#moveToProgressBtn").onclick = () => moveEntryToBacklog(true);
-    $("#fTitle").oninput = renderTitleSuggestions;
-    $("#fCategory").onchange = () => updateSyncBtnVisibility("f", $("#fCategory").value);
+    $("#fTitle").oninput = () => { renderTitleSuggestions(); scheduleEntrySearch(); };
+    $("#fCategory").onchange = () => { updateSyncBtnVisibility("f", $("#fCategory").value); scheduleEntrySearch(); };
     $("#fSyncBtn").onclick = syncEntryTitle;
     $("#cSource").onchange = () => {
       if (catAuthorAuto) $("#cShowAuthor").checked = BOOK_SOURCES.has($("#cSource").value);
@@ -2579,7 +2626,7 @@
     backlogSuggestions,
     makeMediaAcItem,
     fetchMediaMatch,
-    renderStreamedSuggestions,
+    renderStreamedSuggestions, scheduleMediaSearch,
     resolveMediaIdentity,
     pickDetails,
     updateSyncBtnVisibility,

@@ -2980,6 +2980,13 @@
             </select>
           </label>
           <label class="sitem">
+            <span class="sitem-text"><span class="sitem-title"><span data-t>Exchange rates</span></span><span class="sitem-sub"><span data-t>For an expense in another currency</span></span></span>
+            <select id="autoRates">
+              <option value="auto" data-t>Automatically</option>
+              <option value="button" data-t>When I tap Look up</option>
+            </select>
+          </label>
+          <label class="sitem">
             <span class="sitem-text"><span class="sitem-title"><span data-t>Currency</span></span><span class="sitem-sub"><span data-t>Syncs to your other devices</span></span></span>
             <select id="currency">
               <option value="ILS" data-t>₪ Shekel (ILS)</option>
@@ -3005,6 +3012,19 @@
           </label>
         </div>
         <p class="hint" data-t>In pixels, and shared by the Timeline and the Ledger.</p>
+      </section>
+
+      <section class="sgroup" data-for="timeline backlog">
+        <div class="sgroup-card">
+          <label class="sitem">
+            <span class="sitem-text"><span class="sitem-title"><span data-t>Covers and details</span></span><span class="sitem-sub"><span data-t>For a new title, as you type it</span></span></span>
+            <select id="autoMediaSearch">
+              <option value="auto" data-t>Automatically</option>
+              <option value="button" data-t>When I tap Look up</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" data-t>Matches show under your own titles; picking one fills the rest. Shared by the Timeline and the Backlog, this device only.</p>
       </section>
     </div>
   </div>
