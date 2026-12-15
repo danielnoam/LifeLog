@@ -733,6 +733,8 @@ final class WidgetStore {
                 h.text = cat.isEmpty() ? "To do" : cat;
                 h.color = color;
                 h.done = headDone;
+                // A Trello board's list has no tick of its own (2026-12-15).
+                if (head != null && head.optBoolean("noTick")) h.noTick = true;
                 if (head != null && !headDone) {
                     h.date = str(head, "date");
                     h.time = str(head, "time");

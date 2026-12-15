@@ -990,6 +990,10 @@
     window.open(url, "_blank", "noopener");
     return true;
   }
+  // Linked and sending: a change made here reaches the board.
+  function sends(n) {
+    return linked(n) && cfgNow().send;
+  }
   function linked(n) {
     if (!n || !n.trello || !state) return false;
     const c = cfgNow();
@@ -1007,7 +1011,7 @@
   });
 
   const api = {
-    init, wire, start, check, changed, renderSettings, status, linked, syncing, freshen, syncedIn, unlink,
+    init, wire, start, check, changed, renderSettings, status, linked, sends, syncing, freshen, syncedIn, unlink,
     // pure, for tests and the bridge
     APP_KEY, DEFAULTS, cleanConfig, authorizeUrl, dueOf, fromDue, reconcile, missingCards, client, syncData, connected, open,
   };

@@ -581,7 +581,7 @@
     const left = el("span", "mc-left");
     // The list is a task too (16 Nov 2026): its own tick, ringed in its
     // priority, ticks every row (or moves a repeating list on).
-    if (!reordering) {
+    if (!reordering && Tasks().headTicks(n)) {
       const cb = own(document.createElement("input"));
       cb.type = "checkbox";
       cb.className = "todo-check note-list-tick" + (n.priority ? " is-p" + n.priority : "");
@@ -1534,7 +1534,7 @@
     const { title, body } = splitTitle(n);
     const kind = kindOf(n);
     const head = card.appendChild(el("span", "coll-card-title"));
-    if (kind === "list") {
+    if (kind === "list" && Tasks().headTicks(n)) {
       // The list is a task too: its own tick, as on the feed's card.
       head.classList.add("has-tick");
       if (n.done) head.classList.add("is-done");
@@ -2224,7 +2224,7 @@
   function syncListTick() {
     const cb = $("#nListTick");
     const n = sheetKind === "list" && editingNoteId && findList(editingNoteId);
-    cb.hidden = !n;
+    cb.hidden = !n || !Tasks().headTicks(n);
     if (!n) return;
     cb.checked = !!n.done;
     cb.className = "todo-check note-list-tick" + (n.priority ? " is-p" + n.priority : "");

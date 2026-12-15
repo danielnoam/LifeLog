@@ -58,6 +58,13 @@ test("ticking the list ticks its rows; a repeating list moves on and unticks the
   assert.strictEqual(r.next, "2026-11-22");
   assert.ok(!w.done && !w.items[0].done && w.ticks.length === 1);
 });
+test("a Trello board's task list has no tick of its own: ticking it changes nothing", () => {
+  const n = { id: "B", kind: "list", text: "Board", trello: { board: "b1" }, items: [{ id: "a", text: "A", trello: { card: "c1" } }] };
+  assert.strictEqual(T.headTicks(n), false);
+  assert.strictEqual(T.tick(n, "B", true, new Date("2026-11-15T12:00:00"), "2026-11-15"), null);
+  assert.ok(!n.done && !n.items[0].done);
+  assert.strictEqual(T.headTicks({ id: "L", kind: "list", items: [] }), true);
+});
 test("a dated list is one row in what's due, with the note as its item", () => {
   const n = { id: "L", kind: "list", text: "Trip", date: "2026-11-16", items: [{ id: "a", text: "A", date: "2026-11-17" }] };
   const rows = T.dueTasks({ notes: [n] }, "2026-11-30");

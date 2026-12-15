@@ -42,6 +42,10 @@ function fakeTrello(cards) {
       for (const c of db.values()) for (const cl of c.checklists) if (cl.id === m[1]) cl.checkItems.push(ci);
       return json(ci);
     }
+    if (method === "DELETE" && (m = /^\/checklists\/(\w+)\/checkItems\/(\w+)$/.exec(p))) {
+      for (const c of db.values()) for (const cl of c.checklists || []) if (cl.id === m[1]) cl.checkItems = cl.checkItems.filter((ci) => ci.id !== m[2]);
+      return json({});
+    }
     if (method === "DELETE") return json({});
     return json("no route " + method + " " + p, 404);
   }
@@ -234,6 +238,24 @@ test("a subtask ticked or added here goes to the card's checklist", async () => 
   assert.deepStrictEqual(sends(tr), []);
 });
 
+test("a subtask moved under another card here: deleted from the first card's checklist, added to the other's, and it stays put", async () => {
+  const tr = fakeTrello([{ id: id(1), idList: L1, name: "A", checklists: [{ id: id(50), checkItems: [{ id: id(51), name: "one", state: "incomplete", pos: 1 }] }] },
+    { id: id(2), idList: L1, name: "B", checklists: [{ id: id(60), checkItems: [] }] }]);
+  const data = { notes: [] };
+  await sync(data, cfg({ send: true }), tr);
+  const n = note(data);
+  // As the task sheet's move does: the old row out, a new one under B.
+  const old = n.items.find((x) => x.trello && x.trello.check === id(51));
+  n.items = n.items.filter((x) => x !== old);
+  n.items.push({ ...old, id: "m1", parent: "trello-" + id(2), trello: {} });
+  await sync(data, cfg({ send: true }), tr);
+  assert.deepStrictEqual(tr.db.get(id(1)).checklists[0].checkItems, []);
+  assert.deepStrictEqual(tr.db.get(id(2)).checklists[0].checkItems.map((c) => c.name), ["one"]);
+  tr.calls.length = 0;
+  await sync(data, cfg({ send: true }), tr);
+  assert.deepStrictEqual(sends(tr), []);
+  assert.deepStrictEqual(n.items.filter((x) => x.parent).map((x) => [x.text, x.parent]), [["one", "trello-" + id(2)]]);
+});
 test("checklist items an older build cut loose from their card go back under it, and one it deleted on Trello goes back on its checklist", async () => {
   const tr = fakeTrello([{ id: id(1), idList: L1, name: "Ship", checklists: [{ id: id(50), name: "iOS", checkItems: [{ id: id(51), name: "TestFlight", state: "incomplete", pos: 1 }, { id: id(52), name: "Screens", state: "incomplete", pos: 2 }] }] }]);
   const data = { notes: [] };

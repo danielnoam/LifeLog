@@ -186,7 +186,11 @@
     return n;
   }
 
+  // A Trello board's task list has no tick of its own (Daniel, 2026-12-15):
+  // the board isn't a task, and ticking it would tick every card.
+  const headTicks = (n) => !(n && n.trello && typeof n.trello === "object");
   function tickHead(n, done, now, today) {
+    if (!headTicks(n)) return null;
     const items = n.items || [];
     const iso = now.toISOString();
     if (!done) { delete n.done; delete n.doneAt; return { next: null }; }
@@ -342,8 +346,10 @@
     close.title = parent ? i18n.t("Back to {name}", { name: parent.text }) : i18n.t("Close");
     close.setAttribute("aria-label", close.title);
     $("#taskListChip").hidden = !!parent;
-    $("#taskCrumb").hidden = !parent;
-    if (parent) {
+    const movable = !!parent && fillParents(n, parent);
+    $("#taskParentChip").hidden = !movable;
+    $("#taskCrumb").hidden = !parent || movable;
+    if (parent && !movable) {
       $("#taskCrumbText").textContent = (n.text || i18n.t("Untitled list")) + " › " + parent.text;
       $("#taskCrumb .dot").style.background = n.category ? catColor(n.category) : "";
     } else fillLists(n);
@@ -376,6 +382,37 @@
     }
     sel.value = n.id;
     $("#taskListChip .dot").style.background = n.category ? catColor(n.category) : "";
+  }
+  // A subtask's chip (Daniel, 2026-12-15): the task it's under, and every
+  // other open task it could move to. Subtasks are a Trello card's
+  // checklist items, so the tasks are the cards of boards that take changes
+  // from here; the move reaches Trello at the next sync. False when there's
+  // nowhere else to go.
+  function parentTargets(n, parent) {
+    const T = window.LifeLogTrello;
+    if (!T || !T.sends(n)) return [];
+    const out = [];
+    for (const l of (state.data.notes || []).filter((x) => x.kind === "list" && !x.template && T.sends(x))) {
+      for (const it of l.items || []) {
+        if (it.parent || !(it.trello && it.trello.card)) continue;
+        if (it === parent || !it.done) out.push({ note: l, task: it });
+      }
+    }
+    return out;
+  }
+  function fillParents(n, parent) {
+    const targets = parentTargets(n, parent);
+    if (targets.length < 2) return false;
+    const sel = $("#taskParent");
+    sel.replaceChildren(...targets.map(({ note, task }) => {
+      const o = document.createElement("option");
+      o.value = note.id + "\n" + task.id;
+      o.textContent = (note.text || i18n.t("Untitled list")) + " › " + task.text;
+      return o;
+    }));
+    sel.value = n.id + "\n" + parent.id;
+    $("#taskParentChip .dot").style.background = n.category ? catColor(n.category) : "";
+    return true;
   }
   // A board's task list: which of its Trello lists the task is in.
   // Changing it moves the card there at the next sync.
@@ -537,6 +574,29 @@
     const done = onClosed;
     onClosed = null;
     if (done) done();
+  }
+  // A subtask to another task: a new checklist item there (on the card's
+  // first checklist) and the old one gone, as Trello has no move for one.
+  async function moveToTask(value) {
+    const { n, it } = current();
+    const [toNote, toTask] = String(value).split("\n");
+    const to = findNote(toNote);
+    const task = to && (to.items || []).find((i) => i.id === toTask && !i.parent);
+    if (!it || !it.parent || !task || task.id === it.parent) return;
+    commitText(false);
+    n.items = n.items.filter((i) => i !== it);
+    const moved = { ...it, id: uid(), parent: task.id, trello: {} };
+    to.items = to.items || [];
+    const last = to.items.map((x) => x.id === task.id || x.parent === task.id).lastIndexOf(true);
+    to.items.splice(last + 1, 0, moved);
+    if (!moved.done) reopen(to);
+    const now = new Date().toISOString();
+    n.editedAt = to.editedAt = now;
+    cur = { noteId: to.id, itemId: moved.id };
+    fill();
+    render();
+    await persist();
+    toast(i18n.t("Moved to {name}", { name: task.text }));
   }
   async function moveToList(toId) {
     const { n, it } = current();
@@ -758,6 +818,7 @@
     $("#taskCopyBtn").onclick = copyTask;
     $("#taskDeleteBtn").onclick = deleteTask;
     $("#taskList").onchange = () => moveToList($("#taskList").value);
+    $("#taskParent").onchange = () => moveToTask($("#taskParent").value);
     $("#taskSection").onchange = () => change((it, n) => {
       const v = $("#taskSection").value;
       if (v === sectionOf(n, it)) return false;
@@ -830,7 +891,7 @@
 
   const api = {
     init, wire, openTask, openDateFor, closeTask, closeAll: () => closeTask({ all: true }), closeDate: applyDate, handleEscape, isOpen: () => !!cur,
-    cleanItem, cleanParents, cleanHead, cleanRepeat, isTask, childrenOf, sectionsOf, sectionOf, nextDate, tick, reopen, dueTasks, categoryOf, remindAt,
+    cleanItem, cleanParents, cleanHead, cleanRepeat, isTask, headTicks, childrenOf, sectionsOf, sectionOf, nextDate, tick, reopen, dueTasks, categoryOf, remindAt,
     today: () => localDay(new Date()), pastedLines, wirePasteList, shortDay, repeatText, remindText, dateSummary, listLines, addDays, isDay, isTime, PRIORITY_NAMES,
   };
   if (typeof window !== "undefined") window.LifeLogTasks = api;

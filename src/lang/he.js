@@ -1568,6 +1568,7 @@ Keel.i18n.strings("he", {
   "Moved to Dropped": "הועבר לנזנחים",
   "Moved to log": "הועבר ליומן",
   "Moved to the list": "הועבר לרשימה",
+  "Move to another task": "העברה למשימה אחרת",
   "Movies & shows — free at": "סרטים וסדרות — בחינם ב-",
   "MusicBrainz and the Cover Art Archive": "MusicBrainz ו‑Cover Art Archive",
   "MyAnimeList, unofficially": "MyAnimeList, באופן לא רשמי",
