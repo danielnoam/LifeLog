@@ -1655,7 +1655,8 @@
     }
   }
 
-  // Timeline and Backlog View → Covers & details. On (the default), a new
+  // Timeline and Backlog View → Covers and details. Off by default (Daniel,
+  // 2026-12-15). On, a new
   // title's online matches come by themselves once you stop typing, under
   // your own titles, and Look up is hidden while adding. An item you open
   // keeps the button: matching an existing one is a choice, not a keystroke.

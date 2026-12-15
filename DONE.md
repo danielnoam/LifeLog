@@ -122,7 +122,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Airing state on TMDB shows in Discover and on the In progress card (0.280.0)
 
 ## Media lookups
-- Covers and details look themselves up: typing a new Timeline entry's or Backlog item's title brings its online matches under your own titles once you pause, with Look up hidden while adding (an opened item keeps it); Timeline/Backlog View → Covers and details → When I tap Look up turns it off, per device (0.329.0)
+- Covers and details can look themselves up: typing a new Timeline entry's or Backlog item's title brings its online matches under your own titles once you pause, with Look up hidden while adding (an opened item keeps it); Timeline/Backlog View → Covers and details → Automatically, per device (0.329.0; off by default since, unreleased)
 
 - A media source per category, with a fallback source (0.9.5, 0.54.0)
 - Sources: RAWG, TMDB, AniList, Jikan, Open Library, Google Books, MusicBrainz, Steam, SteamGridDB (0.9.5, 0.11.0, 0.18.0, 0.74.0)

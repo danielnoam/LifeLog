@@ -1,5 +1,5 @@
 // Covers and details that look themselves up (Timeline and Backlog View →
-// Covers and details). On (the default), typing a new title brings its online
+// Covers and details). Off by default; on, typing a new title brings its online
 // matches under your own titles once you stop, with no tap on Look up, which
 // is hidden while adding. An opened item keeps the button. "When I tap Look
 // up" puts it all back as it was. AniList is answered from inside the test.
@@ -56,11 +56,15 @@ const media = (id, title) => ({ id, type: "ANIME", title: { english: title }, co
 
   // ---- Timeline: a new entry ----
   let { ctx, page } = await open({ width: 460, height: 1000 });
+  await page.evaluate(() => window.LifeLogSettings.openViewOptions("timeline"));
+  check("off by default", await page.evaluate(() => document.getElementById("autoMediaSearch").value) === "button");
+  await ctx.close();
+  ({ ctx, page } = await open({ width: 460, height: 1000 }, null, { autoMediaSearch: "auto" }));
   const opt = await page.evaluate(() => {
     const s = document.getElementById("autoMediaSearch");
     return { home: s && s.closest("#viewOptionsModal [data-for]").dataset.for, value: s && s.value };
   });
-  check("the option sits in the Timeline's and the Backlog's View options, on by default",
+  check("the option sits in the Timeline's and the Backlog's View options",
     opt.home === "timeline backlog" && opt.value === "auto", opt);
 
   await page.evaluate(() => window.LifeLogJournal.openEntryModal(null));
@@ -135,7 +139,7 @@ const media = (id, title) => ({ id, type: "ANIME", title: { english: title }, co
   // ---- Hebrew, phone and wide ----
   for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
     for (const lang of ["en", "he"]) {
-      const o = await open(vp, lang);
+      const o = await open(vp, lang, { autoMediaSearch: "auto" });
       await o.page.evaluate(() => window.LifeLogSettings.openViewOptions("backlog"));
       const row = await o.page.evaluate(() => {
         const s = document.getElementById("autoMediaSearch");
