@@ -47,6 +47,7 @@ const {
   needsReleaseRecheck, applyItemRelease, isUnresolvedSteamItem,
   steamGameNeedsInfo, steamGameNeedsRawgInfo, ownedToEntry,
   steamWishlistItemNeedsLookup, steamLookupFresh,
+  wishlistLeavers, wishlistLeaverRow, nextWishlistSeen,
 } = global.window.LifeLogSync;
 
 function shift(days) {
@@ -413,4 +414,39 @@ test("a stored lookup holds a month for a released game and a week for one still
   assert.strictEqual(steamLookupFresh({ ...ahead, at: ago(8) }), false);
   assert.strictEqual(steamLookupFresh(null), false);
 });
+
+// ---------- games that left the wishlist ----------
+{
+  const g = (id, extra) => ({ id: "b" + id, title: "Game " + id, category: "Games", mediaSource: "steam", mediaId: String(id), ...extra });
+  const backlog = [g(1), g(2), g(3), g(4, { startedAt: "2026-12-01" }), g(5, { dropped: true }), g(6, { bought: true }), g(7), g(8), { id: "x", title: "Hand-added", category: "Games" }];
+  const opts = { wishlist: new Set(["1"]), owned: new Set(["2", "4", "6"]), seen: new Set(["1", "3", "4", "5", "6", "8"]), kept: new Set(["8"]) };
+  const out = wishlistLeavers(backlog, opts);
+  const by = Object.fromEntries(out.map((l) => [l.item.mediaId, l.bought]));
+
+  test("a game off the wishlist that you own is bought, even one never seen on the wishlist", () => {
+    assert.strictEqual(by["2"], true);
+    assert.strictEqual(by["4"], true);
+  });
+  test("one that was on the wishlist and you don't own is dropped", () => {
+    assert.strictEqual(by["3"], false);
+  });
+  test("still on the wishlist, never seen there, in progress, already dropped or bought, or kept: left alone", () => {
+    for (const id of ["1", "5", "6", "7", "8"]) assert.ok(!(id in by), id);
+    assert.ok(!out.some((l) => !l.item.mediaId));
+  });
+  test("its review row fills bought or dropped on the item it came from, ticked", () => {
+    const row = wishlistLeaverRow(out.find((l) => l.item.mediaId === "3"));
+    assert.strictEqual(row.update, true);
+    assert.strictEqual(row.targetId, "b3");
+    assert.strictEqual(row.entry.dropped, true);
+    assert.strictEqual(row.fills[0].key, "dropped");
+    assert.strictEqual(row.checked, true);
+    assert.strictEqual(row.wishlistLeft, "3");
+    assert.strictEqual(wishlistLeaverRow(out.find((l) => l.item.mediaId === "2")).fills[0].key, "bought");
+  });
+  test("the wishlist remembers what's on it and what left it that can still be asked about", () => {
+    const next = nextWishlistSeen(backlog, { wishlist: new Set(["1", "99"]), seen: opts.seen, kept: opts.kept }).sort();
+    assert.deepStrictEqual(next, ["1", "3", "4", "99"]);
+  });
+}
 console.log(`\n${passed} test(s) passed.`);

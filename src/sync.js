@@ -514,6 +514,7 @@
         }
         job.finish(job.stopping ? i18n.t("Stopped — {n} fetched, sent to review", { n: raw.length }) : i18n.t("{n} to review", { n: waiting.length }));
         async function rememberSkips(selected, rows) {
+          if (source.reviewed) source.reviewed(selected, rows || built.items);
           if (!source.skipKey) return;
           const chosen = new Set(selected);
           const seen = (rows || built.items).filter((it) => !it.dup && !it.update && skipKey(it));
@@ -576,13 +577,46 @@
     if (importItemIncomplete(b, "backlog", ["coverUrl", "summary"])) return true;
     return importItemIncomplete(b, "backlog", ["releaseDate"]) && importItemIncomplete(b, "backlog", ["releaseStatus"]);
   }
+  // Games that left the wishlist (Dec 2026). Steam says nothing about why a
+  // game went, so the library does: one you own now is bought, one you don't
+  // is dropped. Bought needs no history, owning it is enough. Dropped needs
+  // the game to have been on the wishlist when an earlier sync read it
+  // (settings.steam.wishlistSeen, kept across devices): a Steam game added
+  // by hand was never on it. One you were already playing isn't dropped.
+  // A row you untick is left alone from then on (wishlistKept).
+  function wishlistLeavers(backlog, { wishlist, owned, seen, kept }) {
+    const out = [];
+    for (const b of backlog) {
+      if (b.mediaSource !== "steam" || !b.mediaId || b.dropped || b.bought) continue;
+      const id = String(b.mediaId);
+      if (wishlist.has(id) || kept.has(id)) continue;
+      if (owned.has(id)) out.push({ item: b, bought: true });
+      else if (seen.has(id) && !b.startedAt) out.push({ item: b, bought: false });
+    }
+    return out;
+  }
+  function wishlistLeaverRow({ item, bought }) {
+    const key = bought ? "bought" : "dropped";
+    return { kind: "backlog", entry: { ...item, [key]: true }, dup: true, update: true, targetId: item.id, targetKind: "backlog",
+      fills: [{ key, label: bought ? i18n.t("bought, it's in your Steam library") : i18n.t("dropped, it left your wishlist") }],
+      checked: true, wishlistLeft: String(item.mediaId) };
+  }
+  // What the wishlist remembers having seen: everything on it now, plus what
+  // left it and could still be asked about. The rest is let go.
+  function nextWishlistSeen(backlog, { wishlist, seen, kept }) {
+    const waiting = new Set(backlog.filter((b) => b.mediaSource === "steam" && b.mediaId && !b.dropped && !b.bought).map((b) => String(b.mediaId)));
+    const next = new Set(wishlist);
+    for (const id of seen) if (waiting.has(id) && !kept.has(id)) next.add(id);
+    return [...next];
+  }
+
   const steamWishlistSource = {
     id: "steamWishlistSyncBtn",
     label: i18n.t("Steam Wishlist"),
     lane: "steam",
     connection: "steam",
     skipKey: "steamWishlist",
-    hint: i18n.t("Review which wishlisted games to add. Anything already in your backlog is marked — if this sync can fill in a cover, rating or release date it doesn't have, that row says so and is ticked."),
+    hint: i18n.t("Review which wishlisted games to add. Anything already in your backlog is marked — if this sync can fill in a cover, rating or release date it doesn't have, that row says so and is ticked. A game that left your wishlist is marked bought if it's in your Steam library, dropped if not (this needs your Web API key)."),
     plan() {
       const cfg = state.data.settings.steam || DEFAULT_SETTINGS.steam;
       const proxyUrl = window.LifeLogPlatform.steamProxy(cfg.proxyUrl);
@@ -590,7 +624,7 @@
       const category = cfg.wishlistCategory || "";
       if (!proxyUrl || !steamId) return { error: i18n.t("Set your proxy URL and SteamID64 first") };
       if (!category || !state.data.categories.some((c) => c.name === category)) return { error: i18n.t("Choose a category to import into first") };
-      return { ctx: { proxyUrl, steamId, category } };
+      return { ctx: { proxyUrl, steamId, category, apiKey: (cfg.apiKey || "").trim() } };
     },
     async fetch(ctx, report, job) {
       // window.fetch spelled out: this method is itself called `fetch`, and
@@ -602,7 +636,10 @@
       const data = await res.json();
       const items = (data && data.response && data.response.items) || [];
       ctx.wishlistCount = items.length;
+      // An empty wishlist is as often a privacy setting as a real one, so it
+      // says nothing about what left it.
       if (!items.length) return [];
+      const leavers = await this.leavers(ctx, items, job);
       // The per-app lookups are the slow part, so they are spent only on
       // appids not in the backlog at all, and ones that are but still miss
       // something this sync can fill: the name, a cover, a release date or
@@ -663,7 +700,45 @@
       }
       await Promise.all(inFlight);
       writeSteamLookups(cache);
-      return out;
+      return out.concat(leavers);
+    },
+    // Needs the Web API key, since only GetOwnedGames can tell bought from
+    // dropped. Without it, or when Steam won't list the games, nothing is
+    // asked; the wishlist is still remembered for when it can be.
+    async leavers(ctx, items, job) {
+      const cfg = state.data.settings.steam || (state.data.settings.steam = { ...DEFAULT_SETTINGS.steam });
+      const wishlist = new Set(items.map((it) => String(it.appid)));
+      const seen = new Set(cfg.wishlistSeen || []);
+      const kept = new Set(cfg.wishlistKept || []);
+      let rows = [];
+      if (ctx.apiKey) {
+        try {
+          const res = await window.fetch(`${ctx.proxyUrl}/steam-owned/${encodeURIComponent(ctx.steamId)}?key=${encodeURIComponent(ctx.apiKey)}`, { signal: job.signal });
+          const games = res.ok ? ((await res.json())?.response?.games || null) : null;
+          if (games) rows = wishlistLeavers(state.data.backlog, { wishlist, owned: new Set(games.map((g) => String(g.appid))), seen, kept }).map((l) => ({ left: l }));
+        } catch (e) {
+          if (job.stopping) throw e;
+        }
+      }
+      const next = nextWishlistSeen(state.data.backlog, { wishlist, seen, kept });
+      if (next.length !== seen.size || next.some((id) => !seen.has(id))) {
+        cfg.wishlistSeen = next;
+        await persist();
+      }
+      return rows;
+    },
+    build(raw, ctx) {
+      const built = buildImportItems({ backlog: raw.filter((r) => !r.left).map((r) => this.toItem(r, ctx)), categories: [] });
+      for (const r of raw) if (r.left) built.items.push(wishlistLeaverRow(r.left));
+      return built;
+    },
+    // A game that left the wishlist and that you unticked stays as it is.
+    reviewed(selected, rows) {
+      const chosen = new Set(selected);
+      const no = rows.filter((it) => it.wishlistLeft && !chosen.has(it)).map((it) => it.wishlistLeft);
+      if (!no.length) return;
+      const cfg = state.data.settings.steam;
+      cfg.wishlistKept = [...new Set([...(cfg.wishlistKept || []), ...no])];
     },
     toItem({ appid, info, sgdb, rawg, name }, ctx) {
       return {
@@ -1844,6 +1919,7 @@
     steamGameNeedsRawgInfo,
     steamWishlistItemNeedsLookup,
     steamLookupFresh,
+    wishlistLeavers, wishlistLeaverRow, nextWishlistSeen,
     applySteamAppId,
     loadBacklogPrices,
     backlogPriceOf,

@@ -17,9 +17,12 @@ const SEED = {
   backlog: [
     { id: "a", title: "Game 10", category: "Games", mediaSource: "steam", mediaId: "10", coverUrl: "c.jpg", summary: "Blurb.", releaseStatus: "upcoming", createdAt: "2026-01-01T00:00:00.000Z" },
     { id: "b", title: "Game 20", category: "Games", mediaSource: "steam", mediaId: "20", coverUrl: "c.jpg", releaseStatus: "released", releaseDate: "2020-01-01", createdAt: "2026-01-01T00:00:00.000Z" },
+    // Off the wishlist since the last sync: 60 not bought, 70 bought.
+    { id: "c", title: "Gone 60", category: "Games", mediaSource: "steam", mediaId: "60", coverUrl: "c.jpg", summary: "x", releaseStatus: "released", createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "d", title: "Gone 70", category: "Games", mediaSource: "steam", mediaId: "70", coverUrl: "c.jpg", summary: "x", releaseStatus: "released", createdAt: "2026-01-01T00:00:00.000Z" },
   ],
   notes: [], noteCategories: [], financeCategories: [], financeEntries: [], recurringExpenses: [], projects: [],
-  settings: { steam: { proxyUrl: PROXY, steamId: STEAM_ID, wishlistCategory: "Games", gameTimes: "off" }, mediaKeys: { steamgriddb: "sgdb-key" } },
+  settings: { steam: { proxyUrl: PROXY, steamId: STEAM_ID, apiKey: "ABCDEF0123456789ABCDEF0123456789", wishlistCategory: "Games", gameTimes: "off", wishlistSeen: ["10", "20", "60", "70"] }, mediaKeys: { steamgriddb: "sgdb-key" } },
 };
 
 (async () => {
@@ -36,6 +39,7 @@ const SEED = {
       return route.fulfill({ headers: CORS, contentType: "application/json",
         body: JSON.stringify({ response: { items: WISHLIST.map((appid) => ({ appid })) } }) });
     }
+    if (url.includes("/steam-owned/" + STEAM_ID)) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ response: { games: [{ appid: 70 }, { appid: 999 }] } }) });
     if (url.includes("/steamgriddb/games/steam/50")) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ success: true, data: { name: "Game 50 from SGDB" } }) });
     if (url.includes("/steamgriddb/grids/steam/")) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ url: "https://cdn2.steamgriddb.com/grid/50.png" }] }) });
     if (url.includes("/steamgriddb/")) return route.fulfill({ headers: CORS, contentType: "application/json", body: JSON.stringify({ success: false }) });
@@ -68,12 +72,30 @@ const SEED = {
   check("the first sync asks about the new games and the one missing its blurb, not the finished one",
     asked.slice().sort().join() === "20,30,40,50", asked);
   check("a game Steam couldn't describe takes its name from SteamGridDB", review.includes("Game 50 from SGDB"), review.slice(0, 300));
+  check("a game that left the wishlist and isn't in the library is offered as dropped", review.includes("Gone 60") && review.includes("dropped, it left your wishlist"), review.slice(0, 600));
+  check("one that left it and is in the library is offered as bought", review.includes("Gone 70") && review.includes("bought, it's in your Steam library"));
+  const seen = await page.evaluate(() => window.LifeLogStorage.cachedCopy().settings.steam.wishlistSeen.slice().sort().join());
+  check("the wishlist is remembered, with the two still waiting on an answer", seen === "10,20,30,40,50,60,70", seen);
   const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v2") || "{}")).sort().join());
   check("and keeps what it found on this device", stored === "20,30,40", stored);
 
   asked.length = 0;
   await sync();
   check("a second sync asks Steam only about the game it couldn't describe", asked.join() === "50", asked);
+
+  // Imported straight in (the connection's "Add straight away"): the two
+  // are bought and dropped without a review.
+  await forgetCopy(page);
+  await page.evaluate((seed) => {
+    seed.settings.steam.newMode = "add";
+    localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed));
+  }, JSON.parse(JSON.stringify(SEED)));
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
+  await page.waitForFunction(() => window.LifeLogStorage.cachedCopy().backlog.some((b) => b.id === "d" && b.bought), null, { timeout: 5000 }).catch(() => {});
+  const after = await page.evaluate(() => window.LifeLogStorage.cachedCopy().backlog.filter((b) => b.id === "c" || b.id === "d").map((b) => b.id + ":" + !!b.dropped + ":" + !!b.bought).join());
+  check("ticked, 60 ends up dropped and 70 bought", after === "c:true:false,d:false:true", after);
 
   // A category that's gone (renamed before renames carried the setting
   // along) is refused, not made again.
