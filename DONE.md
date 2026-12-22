@@ -371,4 +371,4 @@ Every release that adds a feature adds its line here in the same commit.
 - Rules that stop drift: keel's RULES.md with LifeLog's names in DESIGN.md and CONTRIBUTING.md, checks for animation curves, layout animation and long fixed waits in tests; the Ledger says expense everywhere and deleting one offers Undo (0.321.0)
 - Rule: every feature works in English and Hebrew, on phone and wide, in the web, Windows and Android apps, or says plainly which platform it was built for; a check fails on English set straight into the UI (0.323.0)
 - Trello: a board's task list has no tick of its own; a card's checklist item moves to another card from its sheet
-- Faster: saving no longer reloads every past save, covers are kept at the size they're shown, a long Backlog draws in under half the time, and the Windows app loads its code as one file
+- Faster: saving no longer reloads every past save, covers are kept at the size they're shown, a long Backlog draws in under half the time, and the Windows app loads its code as one file (0.330.0)
