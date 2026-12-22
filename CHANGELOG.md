@@ -3,6 +3,20 @@
 All notable changes to LifeLog are documented here. The version number
 always matches `APP_VERSION` in `src/app.js`, shown in Settings → About.
 
+
+## [0.330.0] - 2026-12-22
+
+### Added
+- Steam wishlist sync notices games that left your wishlist: one now in your Steam library is marked Bought, one that isn't is marked Dropped (not if you've started it). Needs your Steam Web API key; press Put back on a game to leave it alone for good. It counts from the first sync after this update, so games removed before then are only caught as Bought.
+
+### Changed
+- Games a Steam wishlist sync marks Bought or Dropped now show in a window of their own, with their covers, like Out today. They're moved straight away instead of waiting in the review; Put back undoes one and leaves that game alone from then on. The review of new games opens when you close the window.
+- Covers and details no longer look themselves up unless you turn it on: Timeline or Backlog → View → Covers and details → Automatically. Look up is back on new items by default.
+- Faster on every platform: a save no longer reads back all 40 past saves kept for History, and checking what changed takes about half the time.
+- Covers are fetched once, shrunk to the size they're shown and kept on the device, instead of decoding the full-size art (up to 600×900) for a 48px row. A cover from a site that doesn't allow this shows as before.
+- A long Backlog list draws in about 110ms instead of 280: rows off screen wait until they come near, and icons are built once.
+- Windows: the app loads its code as one file instead of about seventy, so it opens sooner.
+
 ## [0.329.0] - 2026-12-15
 
 ### Added
