@@ -21,6 +21,19 @@
   const ready = new Map();   // key → object URL
   const pending = new Map(); // key → Promise<object URL | null>
   const failed = new Set();  // src that can't be thumbed (CORS, error): shown as-is
+  // Hosts that refused a fetch (no CORS, like SteamGridDB's), remembered
+  // for a week so a later start doesn't ask again and fill the console
+  // with the browser's CORS errors. A week, because being offline looks the
+  // same from here and a host can change its mind.
+  const NO_CORS_KEY = "lifelog-thumbs-nocors-v1", WEEK = 7 * 864e5;
+  const noCors = (() => { try { return JSON.parse(localStorage.getItem(NO_CORS_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+  const hostOf = (src) => { try { return new URL(src).host; } catch (e) { return ""; } };
+  const refuses = (src) => { const t = noCors[hostOf(src)]; return !!t && Date.now() - t < WEEK; };
+  function markRefused(src) {
+    if (navigator.onLine === false) return;
+    noCors[hostOf(src)] = Date.now();
+    try { localStorage.setItem(NO_CORS_KEY, JSON.stringify(noCors)); } catch (e) {}
+  }
   const queue = [];
   let running = 0;
 
@@ -57,7 +70,9 @@
   }
 
   async function make(src, w) {
-    const res = await fetch(src, { mode: "cors", credentials: "omit" });
+    let res;
+    try { res = await fetch(src, { mode: "cors", credentials: "omit" }); }
+    catch (e) { markRefused(src); throw e; } // a refused fetch is a TypeError; an HTTP error isn't
     if (!res.ok) throw new Error("HTTP " + res.status);
     const blob = await res.blob();
     const bmp = await createImageBitmap(blob);
@@ -118,7 +133,7 @@
   // when it comes near the screen. `small` is a list row's cover.
   function fit(img, src, small) {
     const w = small ? SMALL : LARGE;
-    if (!canThumb || !eligible(src) || failed.has(src)) { img.src = src; return; }
+    if (!canThumb || !eligible(src) || failed.has(src) || refuses(src)) { img.src = src; return; }
     const url = ready.get(keyOf(src, w));
     if (url) { img.src = url; return; }
     img.dataset.thumbFor = src;
@@ -130,6 +145,7 @@
   async function forget() {
     for (const url of ready.values()) URL.revokeObjectURL(url);
     ready.clear(); failed.clear();
+    for (const k of Object.keys(noCors)) delete noCors[k];
     if (cacheOk()) { try { await caches.delete(CACHE); } catch (e) {} }
   }
 

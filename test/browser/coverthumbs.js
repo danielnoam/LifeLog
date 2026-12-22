@@ -33,8 +33,11 @@ const SEED = {
   await ctx.route("https://covers.test/**", (r) => { asked++; r.fulfill({ status: 200, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: png }); });
   // Playwright's fulfilled responses pass CORS, so a host that refuses a
   // fetch is played by failing the fetch and serving only the <img>.
-  await ctx.route("https://closed.test/**", (r) => r.request().resourceType() === "image"
-    ? r.fulfill({ status: 200, contentType: "image/png", body: png }) : r.abort("accessdenied"));
+  let closedFetches = 0;
+  await ctx.route("https://closed.test/**", (r) => {
+    if (r.request().resourceType() === "image") return r.fulfill({ status: 200, contentType: "image/png", body: png });
+    closedFetches++; return r.abort("accessdenied");
+  });
 
   // By item, g1 then g2, whatever order the layout puts them in.
   const shown = () => page.evaluate(() => ["g1", "g2"].map((id) => {
@@ -66,6 +69,7 @@ const SEED = {
   imgs = await shown();
   check("a Covers tile gets a bigger copy, still well under the art's size", imgs[0] && imgs[0].src.startsWith("blob:") && imgs[0].w > 112 && imgs[0].w <= 340, imgs);
 
+  check("a host that refused once isn't asked again on the next start", closedFetches === 1, { closedFetches });
   const before = asked;
   await open("covers");
   imgs = await shown();
