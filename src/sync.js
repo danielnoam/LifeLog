@@ -482,8 +482,16 @@
           throw new Error(msg);
         }
         if (raw === null) { job.fail(i18n.t("{name} couldn't be reached", { name: source.label })); return; } // fetch() has already said why
+        // A source can act on part of what it fetched straight away and show
+        // it in a window of its own (the wishlist's bought and dropped games).
+        // The review waits for that window to close; closed by opening one of
+        // its games, the review is offered in a toast instead.
+        let shown = null;
+        if (source.direct) ({ rest: raw, show: shown } = await source.direct(raw, ctx));
+        if (shown && !raw.length) { job.finish(i18n.t("Nothing new — everything is already in your backlog")); shown(); return; }
         if (job.stopping && !raw.length) { job.finish(i18n.t("Stopped before anything was fetched")); return; }
         if (!raw.length) { const m = source.empty(ctx); toast(m); job.finish(m); return; }
+        const then = (next) => (shown ? shown(next) : next && next(false));
         // A source makes backlog items unless it says "entry" (the Steam
         // backfill, 0.253.0: things you have played are things you did).
         // A source that makes more than one kind builds its own rows
@@ -494,7 +502,7 @@
           const mapped = raw.map((r) => source.toItem(r, ctx));
           return buildImportItems(kind === "entry" ? { entries: mapped, categories: [] } : { backlog: mapped, categories: [] });
         })();
-        if (!built.items.length) { const m = kind === "entry" ? i18n.t("Nothing new — every game is already logged") : i18n.t("Nothing new — everything is already in your backlog"); toast(m); job.finish(m); return; }
+        if (!built.items.length) { const m = kind === "entry" ? i18n.t("Nothing new — every game is already logged") : i18n.t("Nothing new — everything is already in your backlog"); job.finish(m); if (shown) shown(); else toast(m); return; }
         // Which new rows start ticked: the review's default is every new
         // one, and a source with a lot of noise in it says otherwise.
         if (source.ticked) for (const it of built.items) if (!it.dup) it.checked = source.ticked(it.entry);
@@ -509,12 +517,11 @@
         if (!waiting.length && built.items.some((it) => it.skipped)) {
           const m = i18n.t("Nothing new — only what you skipped before");
           job.finish(m);
-          toast(m, false, { label: i18n.t("Show skipped"), onClick: () => reviewAndImport(source.label, source.hint, built, rememberSkips, { ...(source.picker ? source.picker(built) : {}), showSkipped: true }) });
+          then(() => toast(m, false, { label: i18n.t("Show skipped"), onClick: () => reviewAndImport(source.label, source.hint, built, rememberSkips, { ...(source.picker ? source.picker(built) : {}), showSkipped: true }) }));
           return;
         }
         job.finish(job.stopping ? i18n.t("Stopped — {n} fetched, sent to review", { n: raw.length }) : i18n.t("{n} to review", { n: waiting.length }));
         async function rememberSkips(selected, rows) {
-          if (source.reviewed) source.reviewed(selected, rows || built.items);
           if (!source.skipKey) return;
           const chosen = new Set(selected);
           const seen = (rows || built.items).filter((it) => !it.dup && !it.update && skipKey(it));
@@ -529,10 +536,15 @@
         const C = window.LifeLogConnections;
         if (source.connection && C && C.newMode(source.connection) !== "ask") {
           if (C.newMode(source.connection) === "none") for (const it of built.items) if (!it.dup && !it.update) { it.skipped = true; it.checked = false; }
-          C.route(source.connection, { built, title: source.label, hint: source.hint, manual: true, onSkips: (selected, rows) => rememberSkips(selected, rows) });
+          then((viaGame) => C.route(source.connection, { built, title: source.label, hint: source.hint, manual: !viaGame, onSkips: (selected, rows) => rememberSkips(selected, rows) }));
           return;
         }
-        reviewAndImport(source.label, source.hint, built, rememberSkips, source.picker ? source.picker(built) : undefined);
+        const review = () => reviewAndImport(source.label, source.hint, built, rememberSkips, source.picker ? source.picker(built) : undefined);
+        then((viaGame) => {
+          if (!viaGame) { review(); return; }
+          const n = built.items.filter((it) => (!it.dup || it.update) && !it.skipped).length;
+          toast(i18n.t("{title}: {n} to review", { title: source.label, n }), false, { label: i18n.t("Review"), onClick: review });
+        });
       });
     } catch (e) {
       // Already said in a toast, and kept in Activity.
@@ -583,7 +595,8 @@
   // the game to have been on the wishlist when an earlier sync read it
   // (settings.steam.wishlistSeen, kept across devices): a Steam game added
   // by hand was never on it. One you were already playing isn't dropped.
-  // A row you untick is left alone from then on (wishlistKept).
+  // They're moved at once and shown in a window, where Put back leaves one
+  // alone from then on (wishlistKept).
   function wishlistLeavers(backlog, { wishlist, owned, seen, kept }) {
     const out = [];
     for (const b of backlog) {
@@ -594,12 +607,6 @@
       else if (seen.has(id) && !b.startedAt) out.push({ item: b, bought: false });
     }
     return out;
-  }
-  function wishlistLeaverRow({ item, bought }) {
-    const key = bought ? "bought" : "dropped";
-    return { kind: "backlog", entry: { ...item, [key]: true }, dup: true, update: true, targetId: item.id, targetKind: "backlog",
-      fills: [{ key, label: bought ? i18n.t("bought, it's in your Steam library") : i18n.t("dropped, it left your wishlist") }],
-      checked: true, wishlistLeft: String(item.mediaId) };
   }
   // What the wishlist remembers having seen: everything on it now, plus what
   // left it and could still be asked about. The rest is let go.
@@ -727,18 +734,23 @@
       }
       return rows;
     },
-    build(raw, ctx) {
-      const built = buildImportItems({ backlog: raw.filter((r) => !r.left).map((r) => this.toItem(r, ctx)), categories: [] });
-      for (const r of raw) if (r.left) built.items.push(wishlistLeaverRow(r.left));
-      return built;
-    },
-    // A game that left the wishlist and that you unticked stays as it is.
-    reviewed(selected, rows) {
-      const chosen = new Set(selected);
-      const no = rows.filter((it) => it.wishlistLeft && !chosen.has(it)).map((it) => it.wishlistLeft);
-      if (!no.length) return;
-      const cfg = state.data.settings.steam;
-      cfg.wishlistKept = [...new Set([...(cfg.wishlistKept || []), ...no])];
+    // The games that left the wishlist are moved now, not reviewed: a row
+    // each in a review you'd only tick through. The window that shows them
+    // can put any one back.
+    async direct(raw) {
+      const rest = raw.filter((r) => !r.left);
+      const moves = [];
+      for (const { left } of raw.filter((r) => r.left)) {
+        const b = state.data.backlog.find((x) => x.id === left.item.id);
+        if (!b || b.bought || b.dropped) continue;
+        b[left.bought ? "bought" : "dropped"] = true;
+        moves.push({ item: b, bought: left.bought });
+      }
+      if (!moves.length) return { rest };
+      afterDataChange();
+      await persist();
+      render();
+      return { rest, show: (next) => window.LifeLogBacklog.showWishlistMoves(moves, next) };
     },
     toItem({ appid, info, sgdb, rawg, name }, ctx) {
       return {
@@ -1919,7 +1931,7 @@
     steamGameNeedsRawgInfo,
     steamWishlistItemNeedsLookup,
     steamLookupFresh,
-    wishlistLeavers, wishlistLeaverRow, nextWishlistSeen,
+    wishlistLeavers, nextWishlistSeen,
     applySteamAppId,
     loadBacklogPrices,
     backlogPriceOf,

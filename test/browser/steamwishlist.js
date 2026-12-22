@@ -68,12 +68,35 @@ const SEED = {
     return text;
   };
 
-  const review = await sync();
+  // The games that left the wishlist are moved at once and shown in their
+  // own window; the review of new games waits for it to close.
+  await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
+  await page.waitForSelector("#wishlistMovesModal:not([hidden])", { timeout: 8000 }).catch(() => {});
+  const moves = await page.evaluate(() => {
+    const m = document.getElementById("wishlistMovesModal");
+    const review = [...document.querySelectorAll(".modal-overlay:not([hidden])")].some((o) => o !== m);
+    return { open: !m.hidden, text: m.textContent, review };
+  });
+  check("a sync that moved games opens the Left your wishlist window, the review not yet", moves.open && !moves.review, moves);
+  check("one that left the wishlist and is in the library is shown as bought", /Bought.*Gone 70/s.test(moves.text), moves.text);
+  check("one that left it and isn't in the library is shown as dropped", /Dropped.*Gone 60/s.test(moves.text), moves.text);
+  let both = await page.evaluate(() => window.LifeLogStorage.cachedCopy().backlog.filter((b) => b.id === "c" || b.id === "d").map((b) => b.id + ":" + !!b.dropped + ":" + !!b.bought).join());
+  check("both are already moved, before any review", both === "c:true:false,d:false:true", both);
+  await page.locator("#wishlistMovesModal .out-tile", { hasText: "Gone 60" }).locator(".moves-back").click();
+  await page.waitForTimeout(300);
+  both = await page.evaluate(() => window.LifeLogStorage.cachedCopy().backlog.filter((b) => b.id === "c" || b.id === "d").map((b) => b.id + ":" + !!b.dropped + ":" + !!b.bought).join());
+  const kept = await page.evaluate(() => window.LifeLogStorage.cachedCopy().settings.steam.wishlistKept || []);
+  check("Put back undoes the move and leaves that game alone from then on", both === "c:false:false,d:false:true" && kept.includes("60"), { both, kept });
+  await page.click("#wishlistMovesDoneBtn");
+  await page.waitForSelector(".modal-overlay:not([hidden]) .import-row, .modal-overlay:not([hidden]) [data-import-row]", { timeout: 5000 }).catch(() => {});
+  const review = await page.evaluate(() => [...document.querySelectorAll(".modal-overlay:not([hidden])")].map((m) => m.textContent).join(" "));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  check("closing it opens the review of the new games", review.includes("Game 30"), review.slice(0, 300));
+  check("a game Steam couldn't describe takes its name from SteamGridDB", review.includes("Game 50 from SGDB"), review.slice(0, 300));
+  check("the moved games aren't in the review", !review.includes("Gone 60") && !review.includes("Gone 70"));
   check("the first sync asks about the new games and the one missing its blurb, not the finished one",
     asked.slice().sort().join() === "20,30,40,50", asked);
-  check("a game Steam couldn't describe takes its name from SteamGridDB", review.includes("Game 50 from SGDB"), review.slice(0, 300));
-  check("a game that left the wishlist and isn't in the library is offered as dropped", review.includes("Gone 60") && review.includes("dropped, it left your wishlist"), review.slice(0, 600));
-  check("one that left it and is in the library is offered as bought", review.includes("Gone 70") && review.includes("bought, it's in your Steam library"));
   const seen = await page.evaluate(() => window.LifeLogStorage.cachedCopy().settings.steam.wishlistSeen.slice().sort().join());
   check("the wishlist is remembered, with the two still waiting on an answer", seen === "10,20,30,40,50,60,70", seen);
   const stored = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("lifelog-steam-lookups-v2") || "{}")).sort().join());
@@ -82,6 +105,7 @@ const SEED = {
   asked.length = 0;
   await sync();
   check("a second sync asks Steam only about the game it couldn't describe", asked.join() === "50", asked);
+  check("and, nothing having moved, no window", await page.evaluate(() => document.getElementById("wishlistMovesModal").hidden));
 
   // Imported straight in (the connection's "Add straight away"): the two
   // are bought and dropped without a review.
@@ -96,6 +120,29 @@ const SEED = {
   await page.waitForFunction(() => window.LifeLogStorage.cachedCopy().backlog.some((b) => b.id === "d" && b.bought), null, { timeout: 5000 }).catch(() => {});
   const after = await page.evaluate(() => window.LifeLogStorage.cachedCopy().backlog.filter((b) => b.id === "c" || b.id === "d").map((b) => b.id + ":" + !!b.dropped + ":" + !!b.bought).join());
   check("ticked, 60 ends up dropped and 70 bought", after === "c:true:false,d:false:true", after);
+
+  // Escape on the window closes only the window: the review still follows.
+  // Opening one of its games offers the review in a toast instead.
+  const fresh = async () => {
+    await forgetCopy(page);
+    await page.evaluate((seed) => localStorage.setItem("lifelog-cache-v1", JSON.stringify(seed)), SEED);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.LifeLogSync.syncSteamWishlist());
+    await page.waitForSelector("#wishlistMovesModal:not([hidden])", { timeout: 8000 });
+  };
+  const open = () => page.evaluate(() => [...document.querySelectorAll(".modal-overlay:not([hidden])")].map((m) => m.id).join());
+  await fresh();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(500);
+  const afterEscape = await open();
+  check("Escape closes the window and the review follows", !!afterEscape && !afterEscape.includes("wishlistMovesModal") && !afterEscape.includes("backlogModal"), afterEscape);
+  await fresh();
+  await page.locator("#wishlistMovesModal .moves-open", { hasText: "Gone 70" }).click();
+  await page.waitForTimeout(500);
+  const viaGame = await open();
+  check("tapping a game opens that game alone", viaGame === "backlogModal", viaGame);
+  check("with the review offered in a toast", await page.evaluate(() => [...document.querySelectorAll("button")].some((x) => x.textContent === "Review" && x.offsetParent)));
 
   // A category that's gone (renamed before renames carried the setting
   // along) is refused, not made again.

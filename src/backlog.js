@@ -1999,6 +1999,68 @@
     $("#outTodayModal").hidden = false;
   }
   function closeOutTodaySheet() { $("#outTodayModal").hidden = true; }
+
+  // ---------- Left your wishlist (Dec 2026) ----------
+  // What a Steam wishlist sync just marked bought or dropped, in the Out today
+  // window's grid, one group each. Put back undoes a move and leaves that game
+  // alone from then on. `next(viaGame)` runs once when the window goes, with
+  // true when it went because one of its games was opened.
+  let movesNext = null;
+  function showWishlistMoves(moves, next) {
+    movesNext = next || null;
+    const body = $("#wishlistMovesBody");
+    body.textContent = "";
+    $("#wishlistMovesCount").textContent = i18n.tn(moves.length, "{n} game moved", "{n} games moved");
+    const groups = [
+      [true, i18n.t("Bought"), i18n.t("in your Steam library")],
+      [false, i18n.t("Dropped"), i18n.t("not in your Steam library")],
+    ];
+    for (const [bought, name, why] of groups) {
+      const items = moves.filter((m) => m.bought === bought).map((m) => m.item).sort((a, b) => a.title.localeCompare(b.title));
+      if (!items.length) continue;
+      const head = el("div", "moves-group");
+      head.appendChild(el("span", "moves-group-name", name));
+      head.appendChild(el("span", "moves-group-why", why));
+      body.appendChild(head);
+      const grid = el("div", "out-grid moves-grid");
+      for (const b of items) grid.appendChild(moveTile(b, bought ? "bought" : "dropped"));
+      body.appendChild(grid);
+    }
+    $("#wishlistMovesModal").hidden = false;
+  }
+  function moveTile(b, key) {
+    const tile = el("div", "out-tile");
+    const open = el("button", "moves-open");
+    open.type = "button";
+    open.appendChild(b.coverUrl ? coverEl(b.coverUrl, "", "out-tile-cover", b.category) : emptyCoverEl("out-tile-cover cover-empty", b.category));
+    open.appendChild(el("span", "out-tile-title", b.title));
+    open.appendChild(el("span", "out-tile-cat", b.category));
+    open.onclick = () => { closeWishlistMoves(true); openBacklogModal(b); };
+    tile.appendChild(open);
+    const back = el("button", "btn btn-sm moves-back", i18n.t("Put back"));
+    back.type = "button";
+    back.onclick = async () => {
+      const item = state.data.backlog.find((x) => x.id === b.id);
+      if (item) delete item[key];
+      const cfg = state.data.settings.steam || (state.data.settings.steam = {});
+      cfg.wishlistKept = [...new Set([...(cfg.wishlistKept || []), String(b.mediaId)])];
+      back.replaceWith(el("span", "moves-kept", i18n.t("Left as it was")));
+      await persist();
+      render();
+    };
+    tile.appendChild(back);
+    return tile;
+  }
+  function closeWishlistMoves(viaGame) {
+    const ov = $("#wishlistMovesModal");
+    if (!ov) return;
+    ov.hidden = true;
+    const next = movesNext;
+    movesNext = null;
+    // After this turn: Escape closes every sheet it knows, and would take the
+    // review with it if that opened here.
+    if (next) setTimeout(() => next(viaGame === true));
+  }
   // The day an item came out if that was within the last `days` days
   // (today included), else "". A day-precise release date only: a month
   // is never a day you can say it came out on.
@@ -3857,6 +3919,12 @@
     $("#pickOpenBtn").onclick = () => { const b = pickCurrent; if (!b) return; closePickModal(); openBacklogModal(b); };
     $("#pickStartBtn").onclick = () => { const b = pickCurrent; if (!b) return; closePickModal(); startItem(b.id); };
     $("#closeOutTodayBtn").onclick = closeOutTodaySheet;
+    $("#closeWishlistMovesBtn").onclick = () => closeWishlistMoves();
+    $("#wishlistMovesDoneBtn").onclick = () => closeWishlistMoves();
+    // A tap outside or Escape hides it without the buttons; the review
+    // still has to follow.
+    new MutationObserver(() => { if ($("#wishlistMovesModal").hidden && movesNext) closeWishlistMoves(); })
+      .observe($("#wishlistMovesModal"), { attributes: true, attributeFilter: ["hidden"] });
     document.addEventListener("click", (e) => {
       if (!e.target.closest("#backlogModal .ac-wrap")) {
         const bs = $("#bTitleSuggest");
@@ -3872,6 +3940,8 @@
     inProgressCard, inProgressItems, startItem, stopItem,
     // the Out today sheet (opened once a day from app.js's start-up)
     maybeShowOutToday, closeOutTodaySheet, showOutLastWeek,
+    // what a Steam wishlist sync moved to bought or dropped (sync.js)
+    showWishlistMoves, closeWishlistMoves,
     // view (dispatched from app.js's render())
     renderBacklog,
     // cross-view search match count (app.js's tab match badges)

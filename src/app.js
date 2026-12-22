@@ -5446,7 +5446,7 @@
           return;
         }
         Journal.closeEntryModal(); Journal.closeAchModal(); Journal.cancelCategoryModal(); Journal.closeCategoryMerge(); Backlog.closeBacklogModal();
-        Backlog.closePickModal(); Backlog.closeOutTodaySheet(); Journal.closeEventSheet();
+        Backlog.closePickModal(); Backlog.closeOutTodaySheet(); Backlog.closeWishlistMoves(); Journal.closeEventSheet();
         Finance.closeFinanceModal(); Finance.closeRecurringModal(); Finance.closeChangePlanModal();
         Finance.closePauseModal(); Finance.cancelFinanceCatModal();
         // A note, read or written, shuts the way its × does (phone Back too),

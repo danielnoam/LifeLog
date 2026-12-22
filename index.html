@@ -940,6 +940,22 @@
     </div>
   </div>
 
+  <!-- Left your wishlist: what a Steam wishlist sync just marked bought or
+       dropped. Built by showWishlistMoves() in backlog.js. -->
+  <div class="modal-overlay" id="wishlistMovesModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wishlistMovesTitle">
+      <div class="modal-head">
+        <h2 id="wishlistMovesTitle" data-t>Left your wishlist</h2>
+        <button class="btn btn-icon" id="closeWishlistMovesBtn" title="Close" aria-label="Close" data-t-attr="title,aria-label"><span data-ico="x"></span></button>
+      </div>
+      <p class="muted" id="wishlistMovesCount"></p>
+      <div id="wishlistMovesBody"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="wishlistMovesDoneBtn" data-t>Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- A Google Calendar event (src/gcal.js), read only, with ways to copy
        it into LifeLog. -->
   <div class="modal-overlay" id="gcalEventModal" hidden>

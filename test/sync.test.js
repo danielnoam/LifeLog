@@ -47,7 +47,7 @@ const {
   needsReleaseRecheck, applyItemRelease, isUnresolvedSteamItem,
   steamGameNeedsInfo, steamGameNeedsRawgInfo, ownedToEntry,
   steamWishlistItemNeedsLookup, steamLookupFresh,
-  wishlistLeavers, wishlistLeaverRow, nextWishlistSeen,
+  wishlistLeavers, nextWishlistSeen,
 } = global.window.LifeLogSync;
 
 function shift(days) {
@@ -433,16 +433,6 @@ test("a stored lookup holds a month for a released game and a week for one still
   test("still on the wishlist, never seen there, in progress, already dropped or bought, or kept: left alone", () => {
     for (const id of ["1", "5", "6", "7", "8"]) assert.ok(!(id in by), id);
     assert.ok(!out.some((l) => !l.item.mediaId));
-  });
-  test("its review row fills bought or dropped on the item it came from, ticked", () => {
-    const row = wishlistLeaverRow(out.find((l) => l.item.mediaId === "3"));
-    assert.strictEqual(row.update, true);
-    assert.strictEqual(row.targetId, "b3");
-    assert.strictEqual(row.entry.dropped, true);
-    assert.strictEqual(row.fills[0].key, "dropped");
-    assert.strictEqual(row.checked, true);
-    assert.strictEqual(row.wishlistLeft, "3");
-    assert.strictEqual(wishlistLeaverRow(out.find((l) => l.item.mediaId === "2")).fills[0].key, "bought");
   });
   test("the wishlist remembers what's on it and what left it that can still be asked about", () => {
     const next = nextWishlistSeen(backlog, { wishlist: new Set(["1", "99"]), seen: opts.seen, kept: opts.kept }).sort();
