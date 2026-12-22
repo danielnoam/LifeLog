@@ -1377,9 +1377,13 @@
   function coverEl(src, alt, cls, category) {
     const img = document.createElement("img");
     img.loading = "lazy"; img.decoding = "async";
-    img.src = src; img.alt = alt; img.className = cls;
+    img.alt = alt; img.className = cls;
     img.onerror = () => { img.replaceWith(emptyCoverEl(cls + " cover-empty", category)); };
-    if (!img.complete) {
+    // At the size it's drawn rather than the art's own (thumbs.js); a list
+    // row's cover is the small kind.
+    if (window.LifeLogThumbs) window.LifeLogThumbs.fit(img, src, /\b(cover-sm|cover-lg|etn-cover|cal-cover)\b/.test(cls));
+    else img.src = src;
+    if (!img.complete || img.dataset.thumbFor) {
       img.classList.add("cover-loading");
       img.addEventListener("load", () => img.classList.remove("cover-loading"), { once: true });
     }

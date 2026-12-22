@@ -132,7 +132,18 @@
     "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   };
   const NS = "http://www.w3.org/2000/svg";
+  // Each icon is built once and copied after that: parsing its paths again
+  // for every row was the biggest single cost of drawing a long Backlog
+  // (2026-12-22). A copy is the same element, every attribute included.
+  const built = new Map();
   function svg(name, cls) {
+    let t = built.get(name);
+    if (!t) { t = make(name); built.set(name, t); }
+    const s = t.cloneNode(true);
+    s.setAttribute("class", "ico" + (cls ? " " + cls : ""));
+    return s;
+  }
+  function make(name) {
     const d = ICONS[name];
     if (!d) throw new Error("No icon named " + name);
     const s = document.createElementNS(NS, "svg");
@@ -143,7 +154,6 @@
     s.setAttribute("stroke-linecap", "round");
     s.setAttribute("stroke-linejoin", "round");
     s.setAttribute("aria-hidden", "true");
-    s.setAttribute("class", "ico" + (cls ? " " + cls : ""));
     s.dataset.ico = name;
     s.innerHTML = d;
     return s;

@@ -197,10 +197,32 @@ const out = path.join(tmp, "www-desktop");
 const result = build(out, ROOT, true);
 const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
 
-test("its index.html lets Tauri's calls through the CSP and nothing else changes", () => {
+test("its index.html lets Tauri's calls through the CSP, loads one script file, and nothing else changes", () => {
   const web = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   assert.match(html, /connect-src [^;"]* ipc: http:\/\/ipc\.localhost/);
-  assert.strictEqual(html.replace(" ipc: http://ipc.localhost", ""), web);
+  const plain = /<script defer src="src\/[^"?]+\.js(?:\?[^"]*)?"><\/script>\n?/g;
+  const strip = (h) => h.replace(" ipc: http://ipc.localhost", "").replace(plain, "");
+  assert.strictEqual(strip(html), strip(web));
+  assert.strictEqual((html.match(/<script defer src="src\/app\.bundle\.js\?v=[^"]+"><\/script>/g) || []).length, 1);
+});
+
+test("the bundle holds every deferred script, in index.html's order, each in its own try", () => {
+  const web = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const listed = [...web.matchAll(/<script defer src="(src\/[^"?]+\.js)(?:\?[^"]*)?"><\/script>/g)].map((m) => m[1]);
+  const js = fs.readFileSync(path.join(out, "src", "app.bundle.js"), "utf8");
+  const inBundle = [...js.matchAll(/^\/\/ ---- (\S+)$/gm)].map((m) => m[1]);
+  assert.deepStrictEqual(inBundle, listed);
+  assert.ok(listed.includes("src/app.js") && listed.length > 40);
+  assert.ok(!listed.includes("src/keel/errlog.js"), "errlog.js keeps its own tag, for its data- attributes");
+  assert.match(html, /<script defer src="src\/keel\/errlog\.js[^"]*" data-key=/);
+  assert.strictEqual((js.match(/^try \{$/gm) || []).length, listed.length);
+  new Function(js); // it parses
+});
+
+test("a script tag that can't be bundled after the bundled ones fails the build", () => {
+  const { desktopBundle } = require("../tools/build-www.js");
+  const bad = '<script defer src="src/dates.js?v=1"></script>\n<script defer src="src/x.js" data-a="1"></script>\n<script defer src="src/app.js?v=1"></script>\n';
+  assert.throws(() => desktopBundle(bad, ROOT), /out of order/);
 });
 
 test("it isn't marked as a phone", () => {

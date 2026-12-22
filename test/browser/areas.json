@@ -3,7 +3,7 @@
   "everything": [
     "index.html", "sw.js", "manifest.json",
     "src/app.js", "src/styles.css", "src/storage.js", "src/keel/github.js", "src/platform.js", "src/motion.js", "src/keel/motion.js", "src/language.js", "src/keel/i18n.js",
-    "src/merge.js", "src/reconcile.js", "src/icons.js", "src/select.js",
+    "src/merge.js", "src/reconcile.js", "src/thumbs.js", "src/icons.js", "src/select.js",
     "src/jobs.js", "src/keel/errlog.js", "src/dates.js", "src/datefield.js",
     "src/vendor/",
     "test/browser/harness.js", "test/browser/run-all.js", "test/browser/affected.js",
@@ -19,7 +19,7 @@
   ],
   "always": [
     "a11y", "activity", "addmenu", "bootcache", "btnaudit", "bulkselect", "contextmenu",
-    "dropdowns", "everymode", "focuskeep", "ghlarge", "hiddenaudit", "home", "modeswipe",
+    "dropdowns", "everymode", "coverthumbs", "focuskeep", "ghlarge", "hiddenaudit", "historycap", "home", "modeswipe",
     "pollpeek", "motion", "press", "realloop", "savecoalesce", "search", "selectjump", "synctoast", "tabtoggle", "topbarsize"
   ],
   "areas": {

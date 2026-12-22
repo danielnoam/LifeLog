@@ -18,12 +18,41 @@
 
   // Same content, ignoring updatedAt itself (that's the thing being decided
   // here, not part of what's being compared).
+  // Walks both rather than writing each out as JSON: every save asks this of
+  // every item in the log, and two strings per item was most of a save's
+  // cost on a big log. Same answers as comparing the JSON, except that the
+  // order the keys were written in no longer counts as a change.
+  function deepSame(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a)) {
+      if (!Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!deepSame(a[i], b[i])) return false;
+      return true;
+    }
+    if (Array.isArray(b)) return false;
+    return sameFields(a, b, null);
+  }
+  // A key whose value is undefined isn't in the JSON, so it isn't here.
+  function sameFields(a, b, skip) {
+    let n = 0;
+    for (const k in a) {
+      if (k === skip || a[k] === undefined) continue;
+      if (!Object.prototype.hasOwnProperty.call(a, k)) continue;
+      n++;
+      if (!deepSame(a[k], b[k])) return false;
+    }
+    for (const k in b) {
+      if (k === skip || b[k] === undefined) continue;
+      if (Object.prototype.hasOwnProperty.call(b, k)) n--;
+    }
+    return n === 0;
+  }
   function sameContent(a, b) {
     if (a === b) return true;
     if (!a || !b) return false;
-    const restA = { ...a }; delete restA.updatedAt;
-    const restB = { ...b }; delete restB.updatedAt;
-    return JSON.stringify(restA) === JSON.stringify(restB);
+    if (typeof a !== "object" || typeof b !== "object") return JSON.stringify(a) === JSON.stringify(b);
+    return sameFields(a, b, "updatedAt");
   }
 
   function flattenAccomplishments(acc) {
