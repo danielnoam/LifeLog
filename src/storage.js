@@ -124,6 +124,30 @@
       r.onerror = () => reject(r.error);
     });
   }
+  // Keeps the newest `cap` entries of a history store. It reads keys only:
+  // every entry holds a whole copy of the data, and loading all of them back
+  // on each save just to count them froze the page for most of a second once
+  // the log grew. An id is "h" + the save time in base 36 (historyId), so
+  // the time comes back out of the key; one in any other shape counts as
+  // oldest.
+  const historyTime = (id) => /^h[0-9a-z]{8}/.test(id) ? parseInt(id.slice(1, 9), 36) : 0;
+  async function idbPruneHistory(store, cap) {
+    if (sealed) return;
+    const db = await idb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, "readwrite");
+      const os = tx.objectStore(store);
+      const r = os.getAllKeys();
+      r.onsuccess = () => {
+        const keys = r.result || [];
+        if (keys.length <= cap) return;
+        keys.sort((a, b) => historyTime(String(a)) - historyTime(String(b)) || String(a).localeCompare(String(b)));
+        for (const k of keys.slice(0, keys.length - cap)) os.delete(k);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
   async function idbDeleteHistory(id, store = IDB_HISTORY_STORE) {
     const db = await idb();
     return new Promise((resolve, reject) => {
@@ -144,11 +168,7 @@
   async function recordHistory(data, summary) {
     try {
       await idbAddHistory({ id: historyId(), savedAt: new Date().toISOString(), summary: summary || "Saved", snapshot: data });
-      const all = await idbGetAllHistory();
-      if (all.length > HISTORY_CAP) {
-        all.sort((a, b) => a.savedAt.localeCompare(b.savedAt)); // oldest first
-        for (const e of all.slice(0, all.length - HISTORY_CAP)) await idbDeleteHistory(e.id);
-      }
+      await idbPruneHistory(IDB_HISTORY_STORE, HISTORY_CAP);
     } catch (e) { /* history is a convenience — never block a save on it failing */ }
   }
 
@@ -739,11 +759,7 @@
         if (localStorage.getItem(histMark) === mark) return;
         await idbAddHistory({ id: historyId(), savedAt: new Date().toISOString(), doc: pick(doc) }, histStore);
         localStorage.setItem(histMark, mark);
-        const all = await idbGetAllHistory(histStore);
-        if (all.length > histCap) {
-          all.sort((a, b) => a.savedAt.localeCompare(b.savedAt));
-          for (const e of all.slice(0, all.length - histCap)) await idbDeleteHistory(e.id, histStore);
-        }
+        await idbPruneHistory(histStore, histCap);
       } catch (e) { /* a convenience — never blocks a save */ }
     }
 
@@ -1128,6 +1144,8 @@
     // Resolves to { where, merged }: where it landed — 'github+file' |
     // 'github' | 'file' | 'cache' — and whether GitHub had moved on and got
     // a merge instead (see ghSave), which means there's something to fetch.
+    // `data` must be the caller's own copy, not the live document: it's kept
+    // as the base the next save's history summary diffs against.
     async save(data) {
       if (sealed) return { where: "cache", merged: false };
       this._cache(data);
@@ -1153,7 +1171,9 @@
         ? window.LifeLogMerge.diffSnapshots(lastSavedSnapshot, data)
         : "Saved";
       await recordHistory(data, summary);
-      lastSavedSnapshot = structuredClone(data);
+      // Kept as it is, not copied again: what's handed to save() is already
+      // a copy made for it (flushSave's snapshot) that nothing changes later.
+      lastSavedSnapshot = data;
 
       const where = toGithub && toFile ? "github+file" : toGithub ? "github" : toFile ? "file" : "cache";
       return { where, merged };
@@ -1256,6 +1276,8 @@
       await Invest.forget();
       await idbDel("device:investPrices").catch(() => {});
       if (window.LifeLogImages) await window.LifeLogImages.forget().catch(() => {});
+      // The small covers kept for the lists (thumbs.js) say what's in them.
+      if (window.LifeLogThumbs) await window.LifeLogThumbs.forget().catch(() => {});
       // The sync base is a whole copy of the data too.
       keepCopy(CACHE_COPY, null); keepCopy(BASE_COPY, null);
       await Storage.copiesWritten();

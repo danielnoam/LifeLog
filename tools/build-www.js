@@ -93,6 +93,31 @@ function desktopIndexHtml(html) {
   return out;
 }
 
+// The desktop copy loads its scripts as one file (2026-12-22). On Windows
+// every file the page asks for goes through the app shell one by one, and
+// about seventy of them held the first screen back by most of a second and
+// more. The plain <script defer src="src/…"> tags, in index.html's order,
+// become one src/app.bundle.js where the first of them stood; a tag with
+// anything more on it (errlog.js reads its data- attributes) stays as it
+// is, and has to come before them so the order can't change. Each file runs
+// in its own try, so one that throws stops only itself, as a separate
+// script would; the error is thrown again where the error log hears it.
+const BUNDLE = "src/app.bundle.js";
+const PLAIN_DEFER = /<script defer src="(src\/[^"?]+\.js)(?:\?[^"]*)?"><\/script>\n?/g;
+function desktopBundle(html, root = ROOT) {
+  const tags = [...html.matchAll(PLAIN_DEFER)];
+  if (!tags.length) throw new Error("index.html has no deferred scripts to bundle for the desktop copy");
+  const first = tags[0].index;
+  const after = html.slice(first).replace(PLAIN_DEFER, "");
+  if (/<script\b/.test(after)) throw new Error("a script tag that isn't bundled comes after the bundled ones; the desktop copy would run them out of order");
+  const files = tags.map((m) => m[1]);
+  const js = files.map((f) => "// ---- " + f + "\ntry {\n" + fs.readFileSync(path.join(root, f), "utf8") +
+    "\n} catch (e) { setTimeout(() => { throw e; }); }\n").join("");
+  const version = (tags[0][0].match(/\?v=([^"]+)"/) || [])[1];
+  const tag = '<script defer src="' + BUNDLE + (version ? "?v=" + version : "") + '"></script>\n';
+  return { html: html.slice(0, first) + tag + after, js, files };
+}
+
 function build(out = OUT, root = ROOT, desktop = DESKTOP) {
   const assets = assetList(root);
   const missing = referencedByIndex(root).filter((f) => !assets.includes(f));
@@ -108,7 +133,12 @@ function build(out = OUT, root = ROOT, desktop = DESKTOP) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     if (rel === "index.html") {
       const html = fs.readFileSync(from, "utf8");
-      fs.writeFileSync(to, desktop ? desktopIndexHtml(html) : appIndexHtml(html));
+      if (desktop) {
+        const b = desktopBundle(desktopIndexHtml(html), root);
+        fs.writeFileSync(to, b.html);
+        fs.mkdirSync(path.join(out, "src"), { recursive: true });
+        fs.writeFileSync(path.join(out, BUNDLE), b.js);
+      } else fs.writeFileSync(to, appIndexHtml(html));
     }
     // What's merged since the last release, on top as "## [Unreleased]",
     // so a build of main says what it has beyond its version.
@@ -138,4 +168,4 @@ if (require.main === module) {
   const r = build();
   console.log("www: " + r.files + " files → " + path.relative(ROOT, r.out) + " (" + r.info.version + ", " + (r.info.repo || "no repo") + ")");
 }
-module.exports = { build, siteMeta, assetList, referencedByIndex, appVersion, appIndexHtml, desktopIndexHtml };
+module.exports = { build, siteMeta, assetList, referencedByIndex, appVersion, appIndexHtml, desktopIndexHtml, desktopBundle };

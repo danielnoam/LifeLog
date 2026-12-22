@@ -31,6 +31,7 @@ src/skips.js        what an import remembers you skipped, and when it asks again
 src/docimport.js    PDF and EPUB read as text, for notes
 src/markdown.js     Markdown for notes in a collection
 src/images.js       images in notes: shrunk, kept on the device, synced
+src/thumbs.js       covers drawn at the size they're shown, kept on the device
 src/jobs.js         Activity: the work that takes a while
 src/share.js        what other apps share into LifeLog
 src/connections.js  Settings → Connections: the list each connection registers

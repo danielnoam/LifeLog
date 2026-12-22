@@ -94,6 +94,17 @@ test("sameContent ignores updatedAt but catches real field changes", () => {
   assert.strictEqual(sameContent(a, c), false);
 });
 
+test("sameContent looks inside nested fields, and only what JSON would keep counts", () => {
+  const a = { id: "1", tags: ["x", "y"], meta: { rating: 4, notes: [{ t: "a" }] }, updatedAt: "t1" };
+  const same = { meta: { notes: [{ t: "a" }], rating: 4 }, tags: ["x", "y"], id: "1", updatedAt: "t2", gone: undefined };
+  assert.strictEqual(sameContent(a, same), true);
+  assert.strictEqual(sameContent(a, { ...a, meta: { rating: 4, notes: [{ t: "b" }] } }), false);
+  assert.strictEqual(sameContent(a, { ...a, tags: ["x"] }), false);
+  assert.strictEqual(sameContent(a, { ...a, extra: null }), false);
+  assert.strictEqual(sameContent(a, { ...a, tags: { 0: "x", 1: "y" } }), false);
+  assert.strictEqual(sameContent({ id: "1", n: 0 }, { id: "1", n: "0" }), false);
+});
+
 // ---------- diffCollection / diffSnapshots ----------
 test("diffCollection finds added/removed/edited", () => {
   const before = [item("1", "A", "t1"), item("2", "B", "t1")];
