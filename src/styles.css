@@ -2172,6 +2172,19 @@ html.force-mobile .stats-grid { grid-template-columns: 1fr; }
 .out-grid[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 160px)); justify-content: center; }
 .out-grid[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .out-grid[data-n="2"] .out-tile-title, .out-grid[data-n="3"] .out-tile-title { font-size: var(--fs-md); }
+/* Left your wishlist: the same tiles in a Bought group and a Dropped one,
+   each with Put back under it. The whole sheet scrolls, not each grid. */
+#wishlistMovesBody { max-height: 60vh; overflow-y: auto; }
+#wishlistMovesDoneBtn { margin-inline-start: auto; }
+.moves-group { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; }
+.moves-group:first-child { margin-top: 4px; }
+.moves-group-name { font-size: var(--fs-sm); font-weight: 700; }
+.moves-group-why { font-size: var(--fs-2xs); color: var(--text-dim); }
+.moves-grid { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(96px, 120px)); }
+.moves-open { display: flex; flex-direction: column; gap: 4px; padding: 0; text-align: start; background: none; border: 0; color: var(--text); cursor: pointer; font: inherit; }
+.moves-back { align-self: stretch; }
+.moves-kept { font-size: var(--fs-2xs); color: var(--text-dim); text-align: center; padding: 6px 0; }
+@media (max-width: 720px) { .moves-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .out-week-btn { display: inline-flex; align-items: center; gap: 6px; }
 .out-week-count { font-size: var(--fs-2xs); font-weight: 700; background: var(--accent-fill); color: var(--text-on-accent); border-radius: var(--r-pill); padding: 0 6px; min-width: 18px; text-align: center; }
 
