@@ -1562,6 +1562,7 @@
       finally { syncInFlight = false; saving = null; }
       refreshStorageStatus(where);
       settleSaveJob();
+      askMissing();
       // Another device had saved first, and GitHub now holds both. Fetch it,
       // through the poll's merge and its guards (see ghSave).
       if (merged) pollForUpdates();
@@ -4163,11 +4164,12 @@
   // newer one there than APP_VERSION means another device is ahead. Returns
   // that version, or "" when this device is current.
   //
-  // Advisory only, and deliberately so — nothing here refuses a load, drops a
-  // merge or blocks a save. Every sanitizer carries unknown fields through
-  // now (keepUnknown), so being behind is no longer destructive; it just
-  // means this device can't show or edit whatever the newer one added, which
-  // is worth saying out loud rather than acting on.
+  // Advisory only: every sanitizer carries an item's unknown fields through
+  // (keepUnknown), so for most releases being behind just means this device
+  // can't show or edit what the newer one added. A new list at the root of
+  // the file is not carried, as the merge builds only the ones it knows, so
+  // a release that adds one raises merge.js's DATA_FORMAT, and that does stop
+  // an older device's sync (storage.js's guardFormat).
   function versionBehind() {
     if (!window.LifeLogMerge) return "";
     const writer = (state.data && state.data.appVersion) || "";
@@ -4235,7 +4237,10 @@
     // behind (still saving, still merging, just can't render what it doesn't
     // know), which in turn beats an ordinary unsynced-changes wait.
     const behind = versionBehind();
-    if (ghAuthFailed) {
+    if (problem && (problem.kind === "missing" || problem.kind === "tooold")) {
+      cls = "storage-status error";
+      txt = problem.kind === "missing" ? i18n.t("Sync stopped — {why}", { why: problem.detail }) : i18n.t("Update LifeLog to sync — {why}", { why: problem.detail });
+    } else if (ghAuthFailed) {
       cls = "storage-status error";
       txt = i18n.t("GitHub rejected your token — saved to this browser only. Reconnect in Settings.");
     } else if (behind) {
@@ -4453,6 +4458,8 @@
       // Backing off is safe now: checkRemote left the sha alone, so whatever
       // saves next meets a 409 and merges (0.185.0).
       if (syncInFlight || isAnyModalOpen() || state.pendingSync) return { outcome: "busy" };
+      const stopped = Storage.checkMerge(state.data, res.data);
+      if (stopped) { refreshStorageStatus(); askMissing(); return { outcome: "failed", problem: stopped }; }
       const remoteData = normalize(res.data);
       // Merge rather than blindly adopting remote: this device may have
       // edits queued for its next save (see persist()), and they are already
@@ -4580,7 +4587,10 @@
     }
     refreshStorageStatus();
 
-    if (result.source === "merged") {
+    const problem = Storage.githubProblem;
+    if (problem && problem.kind === "missing") {
+      askMissing();
+    } else if (result.source === "merged") {
       toast(result.conflictSummary
         ? i18n.t("Merged from your other device — {conflicts}", { conflicts: result.conflictSummary })
         : i18n.t("Merged changes from your other device"), !!result.conflictSummary);
@@ -4593,6 +4603,29 @@
         ? i18n.t("Offline — showing last saved copy; will sync when GitHub is reachable")
         : (p.detail ? i18n.t("Couldn't read from GitHub — {why}. Showing this device's copy.", { why: p.detail }) : i18n.t("Couldn't read from GitHub. Showing this device's copy.")), true);
     }
+  }
+
+  // A sync that stopped because much of what was synced is missing here
+  // (storage.js's guardMissing) asks once which it is. Not now leaves it
+  // stopped, on the status line, until the app is opened again.
+  let missingPutOff = false;
+  function askMissing() {
+    const p = Storage.githubProblem;
+    if (!p || p.kind !== "missing" || missingPutOff || Platform.headless || isAnyModalOpen()) return;
+    const modal = $("#missingModal");
+    const answer = (fn) => () => {
+      modal.hidden = true;
+      if (!fn) { missingPutOff = true; return; }
+      fn();
+      saveDirty = true;
+      flushSave();
+    };
+    $("#missingText").textContent = i18n.t("{n} items that were synced before aren't on this device any more. GitHub and your other devices still have them, and nothing has been deleted there.", { n: p.n });
+    $("#missingLater").onclick = answer(null);
+    $("#missingDelete").onclick = answer(() => Storage.allowMissing(p.n));
+    $("#missingRestore").onclick = answer(() => Storage.restoreMissing(state.data));
+    modal.hidden = false;
+    $("#missingRestore").focus({ preventScroll: true });
   }
 
   // (Re)start the polling timer based on the current setting and connection.
@@ -5340,7 +5373,7 @@
     // close modals on overlay click / Escape (the conflict picker is modal —
     // it must be resolved via its buttons, not dismissed)
     document.querySelectorAll(".modal-overlay").forEach((ov) => {
-      if (ov.id === "conflictModal") return;
+      if (ov.id === "conflictModal" || ov.id === "missingModal") return;
       ov.addEventListener("click", (e) => {
         if (e.target !== ov) return;
         if (ov.id === "catModal") Journal.cancelCategoryModal();
@@ -5582,7 +5615,7 @@
     const SKIP = "input, textarea, select, [contenteditable], .todo-row, .note-list-row, canvas";
     // The import review fills a phone and scrolls a long list: a pull there
     // would throw away a review of hundreds of rows.
-    const NO_SWIPE = new Set(["conflictModal", "boardEditor", "financePickerModal"]);
+    const NO_SWIPE = new Set(["conflictModal", "missingModal", "boardEditor", "financePickerModal"]);
     let drag = null;
     const scrolledAbove = (node, sheet) => {
       for (let n = node; n && n !== sheet.parentElement; n = n.parentElement) if (n.scrollTop > 0) return true;
@@ -5657,7 +5690,7 @@
     "add-note": "noteModal", "add-habit": "habitModal",
   };
   // Left up whatever arrives: questions the app is waiting on an answer to.
-  const KEEP_OPEN = ["conflictModal", "bulkProgressModal", "financePickerModal"];
+  const KEEP_OPEN = ["conflictModal", "missingModal", "bulkProgressModal", "financePickerModal"];
 
   // Clears the way for an action from outside the app. Returns true when the
   // form it asks for is already the one open — then it's left as it is, so a

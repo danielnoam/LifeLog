@@ -74,8 +74,10 @@ case "$MODE" in
   attach)
     if [ "$IPA" != true ]; then echo "#$NUMBER isn't labelled test or test-ios, so no IPA test build"; exit 0; fi
     if [ "$APK" != true ]; then publish; exit 0; fi
+    # The version too: built again after a release (rebuild-test-builds.js),
+    # the commit is the same and the old pre-release is about to go.
     for i in $(seq 1 40); do
-      if [ "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)" = "$GITHUB_SHA" ]; then
+      if [ "$(gh release view "$TAG" --json targetCommitish,body --jq '.targetCommitish + " " + (.body | split("\n")[0] | rtrimstr("\r"))' 2>/dev/null || true)" = "$GITHUB_SHA version: ${V:?}" ]; then
         gh release upload "$TAG" "$FILE" --clobber
         echo "attached $FILE to $TAG"
         exit 0
@@ -90,8 +92,10 @@ case "$MODE" in
     # With no APK or IPA coming, the Linux job makes the pre-release and the
     # Windows one waits for it, so the two never remake it over each other.
     if [ "$APK" != true ] && [ "$IPA" != true ] && [[ "${FILES[*]}" == *.AppImage* ]]; then publish; exit 0; fi
+    # The version too: built again after a release (rebuild-test-builds.js),
+    # the commit is the same and the old pre-release is about to go.
     for i in $(seq 1 40); do
-      if [ "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)" = "$GITHUB_SHA" ]; then
+      if [ "$(gh release view "$TAG" --json targetCommitish,body --jq '.targetCommitish + " " + (.body | split("\n")[0] | rtrimstr("\r"))' 2>/dev/null || true)" = "$GITHUB_SHA version: ${V:?}" ]; then
         gh release upload "$TAG" "${FILES[@]}" --clobber
         echo "attached ${FILES[*]} to $TAG"
         exit 0

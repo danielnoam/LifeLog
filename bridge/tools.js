@@ -231,7 +231,10 @@ async function commit(file, summary, apply) {
   const s = storeOf(file);
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data, version } = await s.read();
-    if (!SIBLINGS[file]) seen(data);
+    if (!SIBLINGS[file]) {
+      if ((data.version || 1) > Merge.DATA_FORMAT) throw new Error("This data was written by a newer LifeLog than this bridge can save without losing some of it. Update the LifeLog code the bridge runs from (git pull), then try again. Nothing was changed.");
+      seen(data);
+    }
     const before = structuredClone(data);
     const now = changeNow = nowIso();
     let out;

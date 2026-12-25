@@ -181,11 +181,42 @@
   // and cause unsynced local edits to look "unchanged" and get discarded).
   // Local-only, never synced itself — a merge ancestor is inherently
   // per-device bookkeeping, not shared data.
-  function _setSyncBase(data) { keepCopy(BASE_COPY, JSON.stringify(data)); }
+  function _setSyncBase(data) {
+    keepCopy(BASE_COPY, JSON.stringify(data));
+    if (window.LifeLogMerge) { baseIds = window.LifeLogMerge.itemIds(data); baseIdsOf = copies[BASE_COPY]; }
+  }
   function _getSyncBase() {
     try { return copies[BASE_COPY] ? JSON.parse(copies[BASE_COPY]) : null; }
     catch (e) { return null; }
   }
+
+  // ---- what a sync checks before it believes this device (2026-12) ----
+  // From Waypage, on keel's syncguard.js. A copy of the log that lost much of
+  // its data here (a bad read, a bug) looks to the merge like that much
+  // deleted, and one sync would delete it everywhere. So when a big share of
+  // what was last synced is missing here and GitHub still has it, nothing is
+  // merged or sent until you say which it is (app.js's askMissing). And data
+  // a newer format wrote is neither merged nor written over: an older merge
+  // drops what it doesn't know. Both throw, and stand as githubError.
+  // The base's ids are kept beside it, so a save doesn't parse the whole file.
+  let baseIds = [], baseIdsOf = null;
+  let allowGone = 0; // how many you said may go, until a save lands
+  function syncedIds() {
+    if (baseIdsOf !== copies[BASE_COPY]) {
+      baseIds = window.LifeLogMerge.itemIds(_getSyncBase());
+      baseIdsOf = copies[BASE_COPY];
+    }
+    return baseIds;
+  }
+  function guardFormat(remote) {
+    if (window.LifeLogMerge && remote) window.Keel.syncguard.guardFormat(remote.version, window.LifeLogMerge.DATA_FORMAT, remote.appVersion);
+  }
+  function guardMissing(local, remote) {
+    if (!window.LifeLogMerge) return;
+    const M = window.LifeLogMerge;
+    window.Keel.syncguard.guardMissing({ base: syncedIds(), here: M.itemIds(local), there: remote ? M.itemIds(remote) : null, allow: allowGone });
+  }
+  const isGuard = (e) => !!e && (e.kind === "missing" || e.kind === "tooold");
 
   // ---- this device's copy and the sync base, in IndexedDB (0.268.0) ----
   // Each is a whole lifelog.json, and an origin's localStorage holds about
@@ -384,6 +415,8 @@
   // else is read the same way.
   function describeGhError(e) {
     if (!e) return null;
+    if (e.kind === "missing") return { kind: e.kind, detail: i18n.t("{n} synced items are missing on this device", { n: e.ids.length }), n: e.ids.length };
+    if (e.kind === "tooold") return { kind: e.kind, detail: i18n.t("your data needs a newer LifeLog"), app: e.app };
     if (e.kind) return { kind: e.kind, detail: e.detail || "" };
     if (e instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false)) {
       return { kind: "offline", detail: "" };
@@ -585,21 +618,25 @@
   // merges again instead of writing over them. `merge: false` is for a
   // version the user explicitly chose to put in place.
   async function ghSave(data, { merge = true } = {}) {
+    if (merge) guardMissing(data);
     try {
       gh.sha = await ghPut(data, gh.sha);
       saveGhCfg();
+      allowGone = 0;
       return false;
     } catch (e) {
       if (e.status !== 409 && e.status !== 422) throw e;
     }
     for (let tries = 1; ; tries++) {
       const cur = await ghGetFile();
+      if (cur) guardFormat(cur.data);
       const merging = merge && !!cur && !!window.LifeLogMerge;
       const out = merging ? window.LifeLogMerge.mergeAllSources(_getSyncBase(), data, cur.data) : data;
       if (merging) out.exportedAt = new Date().toISOString();
       try {
         const sha = await ghPut(out, cur ? cur.sha : null);
         if (!merging) { gh.sha = sha; saveGhCfg(); }
+        allowGone = 0;
         return merging;
       } catch (e) {
         // Yet another save landed in between; take it into the next merge.
@@ -1019,16 +1056,19 @@
       await ensureHandleLoaded(); // so the local file can also serve as a backup
 
       const candidates = [];
+      let shaBefore = null;
 
       // --- GitHub ---
       githubReadOk = false;
       if (gh && gh.token) {
         try {
           const f = await ghGetFileRetrying();
+          if (f) guardFormat(f.data); // before its sha is taken: a save must not go over it
           // Reached, whatever it said. A missing file is an answer: it means
           // "nothing synced here yet", not "we couldn't get through".
           githubReadOk = true;
           if (f) {
+            shaBefore = gh.sha;
             gh.sha = f.sha; saveGhCfg();
             githubError = null;
             candidates.push({ source: "github", label: i18n.t("GitHub ({repo})", { repo: gh.owner + "/" + gh.repo }), data: f.data });
@@ -1081,6 +1121,16 @@
       if (new Set(stamped.map((c) => c.data.exportedAt)).size > 1) {
         const remote = candidates.find((c) => c.source === "github") || candidates.find((c) => c.source === "file");
         const local = candidates.find((c) => c.source === "cache");
+        if (remote && remote.source === "github" && local) {
+          try { guardMissing(local.data, remote.data); }
+          catch (e) {
+            // This device's copy stays as it is, and so does GitHub's, until
+            // you've said which one is right.
+            gh.sha = shaBefore; saveGhCfg();
+            githubError = e;
+            return { data: local.data, source: "cache" };
+          }
+        }
         if (window.LifeLogMerge && remote && local && remote !== local) {
           try {
             const syncBase = _getSyncBase();
@@ -1165,7 +1215,8 @@
           if (!merged) _setSyncBase(data);
         } catch (e) { githubError = e; }
       }
-      toFile = await backupToFile(data);
+      // A copy that lost items isn't put over the backup file either.
+      if (!(githubError && githubError.kind === "missing")) toFile = await backupToFile(data);
 
       const summary = (window.LifeLogMerge && lastSavedSnapshot)
         ? window.LifeLogMerge.diffSnapshots(lastSavedSnapshot, data)
@@ -1328,6 +1379,29 @@
         return { changed: true, data: f.data, sha: f.sha };
       } catch (e) { return { changed: false, error: e }; }
     },
+    // Whether GitHub's copy may be merged into this one: null, or the
+    // problem, which then stands as githubProblem too.
+    checkMerge(local, remote) {
+      try { guardFormat(remote); guardMissing(local, remote); }
+      catch (e) { githubError = e; return describeGhError(e); }
+      if (isGuard(githubError)) githubError = null;
+      return null;
+    },
+    // The two answers to a sync stopped over missing items. Get them back:
+    // they leave the merge ancestor, so the next merge reads them as new on
+    // GitHub, and with no sha that save has to merge. Delete them: as many
+    // as were asked about may go, in the next save.
+    restoreMissing(local) {
+      const base = _getSyncBase();
+      if (!base || !gh) return;
+      const here = new Set(window.LifeLogMerge.itemIds(local));
+      for (const key of window.LifeLogMerge.COLLECTION_KEYS) {
+        if (Array.isArray(base[key])) base[key] = base[key].filter((x) => x && here.has(key + ":" + x.id));
+      }
+      _setSyncBase(base);
+      gh.sha = null; saveGhCfg();
+    },
+    allowMissing(n) { allowGone = n; },
     acceptRemote(sha) {
       if (!gh || !sha) return;
       gh.sha = sha; saveGhCfg();

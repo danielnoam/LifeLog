@@ -3220,6 +3220,21 @@
     </div>
   </div>
 
+  <!-- Sync stopped: much of what was synced is missing here (app.js's askMissing). -->
+  <div class="modal-overlay" id="missingModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="missingTitle" aria-describedby="missingText">
+      <h2 id="missingTitle" data-t>Sync stopped: items are missing here</h2>
+      <p class="muted" id="missingText"></p>
+      <p class="muted" data-t>If you deleted them yourself, delete them everywhere. If not, get them back.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="missingLater" data-t>Not now</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-danger" id="missingDelete" data-t>Delete everywhere</button>
+        <button type="button" class="btn btn-primary" id="missingRestore" data-t>Get them back</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Health Connect: which habit ticks itself from what (health.js). -->
   <div class="modal-overlay" id="healthLinkModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="healthLinkTitle">
@@ -3387,6 +3402,7 @@
   <script defer src="src/media.js?v=0.330.0"></script>
   <script defer src="src/merge.js?v=0.330.0"></script>
   <script defer src="src/keel/github.js?v=0.330.0"></script>
+  <script defer src="src/keel/syncguard.js?v=0.330.0"></script>
   <script defer src="src/storage.js?v=0.330.0"></script>
   <script defer src="src/finance.js?v=0.330.0"></script>
   <script defer src="src/settings.js?v=0.330.0"></script>

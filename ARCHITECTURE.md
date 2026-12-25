@@ -67,7 +67,8 @@ src/language.js     LifeLog's languages (English, Hebrew); English-only i18n for
 src/lang/he.js      the Hebrew for every English key, loaded only when Hebrew is on
 src/wheel.js        the Spin wheel
 src/keel/           from keel (danielnoam/keel): the setup link's QR codes,
-                    github.js, the GitHub calls storage.js makes, errlog.js,
+                    github.js, the GitHub calls storage.js makes, syncguard.js,
+                    what stops a sync that lost items or meets a newer format, errlog.js,
                     the errors this device hit, releases.js, the update check's
                     and Test builds' look at the releases (sw-preview.js is
                     sw.js's half), update.js, the APK download and installer
@@ -98,8 +99,9 @@ keel.lock.json      (danielnoam/keel): see below
 
 The files listed in `keel.lock.json` (server.js, src/keel/qr.js,
 src/keel/github.js, src/keel/drive.js, src/keel/errlog.js, src/keel/platform.js, src/keel/motion.js, src/keel/i18n.js, src/keel/releases.js,
-src/keel/update.js, src/keel/sw-preview.js,
-tools/release.js, tools/android-version.js, tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
+src/keel/update.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/sw-preview.js,
+tools/release.js, tools/note.js and tools/cut-release.js (a note, a release), tools/status.js (a PR's checks and builds),
+tools/match-release.js and tools/rebuild-test-builds.js (test builds keep up with releases), tools/android-version.js, tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
 test/keel.test.js, RULES.md, the github-pages skill) come from keel. Don't edit
 them here: `test/keel.test.js` fails. Change them in keel, tag a
 release there, then `node tools/keel-sync.js v<version>` in a PR here.

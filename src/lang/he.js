@@ -3214,4 +3214,15 @@ Keel.i18n.strings("he", {
   "and {n} more": "ועוד {n}",
   "Merged into “{category}” — {n} duplicates combined": { one: "מוזג לתוך \"{category}\" — כפילות אחת אוחדה", other: "מוזג לתוך \"{category}\" — {n} כפילויות אוחדו" },
   "Merged into “{category}” — {n} items moved": { one: "מוזג לתוך \"{category}\" — פריט אחד הועבר", other: "מוזג לתוך \"{category}\" — {n} פריטים הועברו" },
+  // Sync guards (2026-12)
+  "{n} synced items are missing on this device": "{n} פריטים שסונכרנו חסרים במכשיר הזה",
+  "your data needs a newer LifeLog": "הנתונים דורשים גרסה חדשה יותר של LifeLog",
+  "Sync stopped — {why}": "הסנכרון נעצר — {why}",
+  "Update LifeLog to sync — {why}": "נדרש עדכון של LifeLog כדי לסנכרן — {why}",
+  "{n} items that were synced before aren't on this device any more. GitHub and your other devices still have them, and nothing has been deleted there.": "{n} פריטים שכבר סונכרנו אינם עוד במכשיר הזה. הם עדיין ב-GitHub ובמכשירים האחרים, ושום דבר לא נמחק שם.",
+  "Sync stopped: items are missing here": "הסנכרון נעצר: חסרים כאן פריטים",
+  "If you deleted them yourself, delete them everywhere. If not, get them back.": "אם המחיקה הייתה מכוונת, אפשר למחוק אותם בכל מקום. אם לא, אפשר לשחזר אותם.",
+  "Delete everywhere": "מחיקה בכל מקום",
+  "Get them back": "שחזור",
+  "Not now": "לא עכשיו",
 });
