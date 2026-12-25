@@ -18,10 +18,11 @@ CONTRIBUTING.md's "Versions and releases" (2026-11-02, from Waypage):
   when to release (2026-11-03). By default a PR doesn't bump: its lines go
   in `changes/<branch>.md`, it auto-merges on green, and the next release PR
   takes them. Bump only when he asks for a release.
-- To bump: `node tools/release.js x.y.z`. New user-facing feature → minor
+- To bump: `node tools/cut-release.js minor|patch` (it picks the next free
+  number and runs `node tools/release.js x.y.z`). New user-facing feature → minor
   (`0.X.0` → `0.(X+1).0`); fix, small tweak, styling → patch; a change to
-  the saved data old versions can't read (`data.version` in
-  `src/storage.js`) → major. Always above the latest release: the updater
+  the saved data old versions can't read (`DATA_FORMAT` in
+  `src/merge.js`) → major. Always above the latest release: the updater
   ignores lower numbers. The tool changes `APP_VERSION` in `src/app.js`,
   every `?v=` in `index.html` and `CACHE` in `sw.js` (`lifelog-vN` →
   `vN+1`, so the service worker drops the old cache), and folds every

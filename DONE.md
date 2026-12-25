@@ -252,6 +252,7 @@ Every release that adds a feature adds its line here in the same commit.
 
 ## Sync and data
 
+- Sync stops and asks when a big share of what was synced is missing on a device (Get them back, Delete everywhere, Not now), and when the data was written in a newer format than the app or the bridge can save (next release)
 - GitHub sync to a private repo, with a local file as a mirror (0.1.0 or earlier)
 - Pick which copy to keep when copies disagree (0.2.0)
 - Unsynced changes shown and retried when back online (0.8.0)

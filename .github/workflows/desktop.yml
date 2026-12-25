@@ -115,6 +115,17 @@ jobs:
 
       - run: npm ci
 
+      # A test build gets the latest release's version, so it installs over it
+      # (tools/match-release.js). On this checkout only.
+      - name: Match the release's version
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ -n "$TAG" ]; then node tools/match-release.js "$TAG"; else echo "No release yet"; fi
+
       - name: Icons
         run: npx tauri icon icon.svg
 
@@ -229,7 +240,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/test-build.sh desktop out/*
+        run: |
+          V="$(node -p "require('./tools/build-www').appVersion()")" bash tools/test-build.sh desktop out/*
 
   # The updater reads one latest.json for both systems, so it's written once
   # both builds are up, from the .sig files they attached.

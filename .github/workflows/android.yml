@@ -66,6 +66,8 @@ jobs:
   apk:
     needs: [gate, test]
     runs-on: ubuntu-latest
+    outputs:
+      rebuild: ${{ steps.release.outputs.rebuild }}
     steps:
       - uses: actions/checkout@v4
 
@@ -89,6 +91,17 @@ jobs:
           ls "$ANDROID_HOME/build-tools" | sort -V | tail -3
 
       - run: npm ci
+
+      # A test build gets the latest release's version, so it installs over it
+      # (tools/match-release.js). On this checkout only.
+      - name: Match the release's version
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ -n "$TAG" ]; then node tools/match-release.js "$TAG"; else echo "No release yet"; fi
 
       - name: Bundle the web app
         run: node tools/build-www.js
@@ -163,6 +176,7 @@ jobs:
       # app looks for releases/latest/download/LifeLog.apk, and each one has to
       # install over the last.
       - name: Publish the release
+        id: release
         if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,6 +196,8 @@ jobs:
             echo "**Windows:** **LifeLog-portable.zip** is added here a few minutes later (**LifeLog.AppImage** and LifeLog.deb only when a Linux build is run). Unzip it anywhere and open LifeLog.exe; nothing installs, and the data stays in the folder beside it. Windows may warn that it doesn't know the publisher: choose More info, then Run anyway. (LifeLog.exe and LifeLog-setup.exe are for the app's own updater.)"
           } >> notes.md
           gh release create "app-v$V" LifeLog.apk --target "$GITHUB_SHA" --title "LifeLog $V" --notes-file notes.md
+          # A minor or major release (x.y.0) has the test builds built again.
+          case "$V" in *.0) echo rebuild=true >> "$GITHUB_OUTPUT" ;; esac
 
       # A branch whose pull request is labelled test or test-android: the APK
       # goes on the pre-release test-<branch>, remade on every push. Never
@@ -192,3 +208,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: bash tools/test-build.sh create LifeLog.apk
+
+  # The release has a higher version than every test build, so Android would
+  # refuse them on a phone that updated: they're built again after a minor or
+  # major one. After a patch, a push or the label put on again does it. Its
+  # own job, so nothing here can hold a release back, and here because a
+  # release made with GITHUB_TOKEN starts no workflow.
+  test-builds:
+    needs: apk
+    if: needs.apk.outputs.rebuild == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/rebuild-test-builds.js

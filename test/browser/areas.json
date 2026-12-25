@@ -20,7 +20,7 @@
   "always": [
     "a11y", "activity", "addmenu", "bootcache", "btnaudit", "bulkselect", "contextmenu",
     "dropdowns", "everymode", "coverthumbs", "focuskeep", "ghlarge", "hiddenaudit", "historycap", "home", "modeswipe",
-    "pollpeek", "motion", "press", "realloop", "savecoalesce", "search", "selectjump", "synctoast", "tabtoggle", "topbarsize"
+    "pollpeek", "motion", "press", "realloop", "savecoalesce", "search", "selectjump", "syncmissing", "synctoast", "tabtoggle", "topbarsize"
   ],
   "areas": {
     "notes": {

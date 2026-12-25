@@ -176,7 +176,10 @@ About.
 **Don't bump the version on a feature branch.** A pull request can get a
 test build (see below), and the release installs back over it only while
 the two have the same version code. The release PR is the one that bumps
-`APP_VERSION`, with `node tools/release.js`.
+`APP_VERSION`, with `node tools/release.js`. A test build is built with
+the latest release's version (`tools/match-release.js`), so a branch that
+hasn't merged a release still installs, and a minor release builds the open
+ones again.
 
 **"Add to TODO" means plan it, not build it.** It goes on the to-do list
 with a short plan of how it would be built, so someone else can pick it up.
@@ -210,15 +213,18 @@ request land on `main`:
   the Linux files come only when Daniel asks for them (below). Only Daniel decides when to release
   (2026-11-03): he cuts one himself or asks for it.
 - **A PR that doesn't** just lands. Its lines go in its own file,
-  `changes/<branch>.md` (`feature/more-sites` → `feature-more-sites.md`),
+  `changes/<branch>.md` (`feature/more-sites` → `feature-more-sites.md`;
+  `node tools/note.js added "..."` writes it),
   never in CHANGELOG.md, so two branches never clash there. It ships with
   the next release. This is the default for every change, Daniel's own
   asks included.
 
-**To release what has gathered:** on an up-to-date branch run
+**To release what has gathered:** `node tools/cut-release.js minor` (or
+`patch`) picks the next free number and does the rest of this; or on an
+up-to-date branch run
 `node tools/release.js 0.300.0` (new feature: minor; fix or tweak: patch;
-a saved-data change old versions can't read, `data.version` in
-`src/storage.js`: major, and always above the latest release, since the
+a saved-data change old versions can't read, `DATA_FORMAT` in
+`src/merge.js`, which stops their sync until they update: major, and always above the latest release, since the
 updater ignores lower numbers). It bumps the three version places, folds
 every `changes/*.md` note into one `## [0.300.0] - date` entry in
 CHANGELOG.md and deletes the notes. Look at the diff, commit it as

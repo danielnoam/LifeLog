@@ -53,6 +53,9 @@
     reducedMs: 120,
     cssPrefix: "--spring",
   };
+  // A drop-down as Android's own menus open (Material 3's fast spatial and
+  // fast effects springs), the same for every app and tier.
+  const DROP = spring(1400, 0.9 * 2 * Math.sqrt(1400)), DROP_FADE = spring(3800, "critical");
   // Older WebViews without linear(): the nearest cubic-bezier, no overshoot.
   const FALLBACK = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 
@@ -244,6 +247,27 @@
       return one(el, frames, "control", false);
     }
 
+    // Or, as Android's menus do: from 80% toward the button as it fades in,
+    // and back the same way. dropIn / dropOut instead of popFrom / popOut
+    // is the app's choice. `anchor` is the button's rect; without one it
+    // grows from its top middle.
+    const curve = (s) => ({ duration: s.ms, easing: hasLinear ? s.curve : FALLBACK });
+    function drop(el, anchor, open) {
+      if (!el || !el.animate || reduced()) return one(el, [], "control", open);
+      const P = box(el);
+      const o = !anchor || !P.width ? "50% 0"
+        : Math.max(0, Math.min(P.width, (anchor.left + anchor.right) / 2 - P.left)) + "px" + (anchor.top >= P.bottom - 1 ? " 100%" : " 0");
+      const f = [{ transform: "scale(0.8)", transformOrigin: o }, { transform: "none", transformOrigin: o }];
+      const anims = [el.animate(open ? f : back(f), { ...curve(DROP), fill: "both" }),
+        el.animate(open ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { ...curve(DROP_FADE), fill: "both" })];
+      moving++;
+      return Promise.all(anims.map((a) => a.finished)).then(() => anims.forEach((a) => a.cancel()), () => {}).finally(() => { moving--; });
+    }
+    const dropIn = (el, anchor) => drop(el, anchor, true);
+    const dropOut = (el, anchor) => drop(el, anchor, false);
+    // Its two springs as timings, for other small quick moves.
+    const fast = () => curve(DROP), fastFade = () => curve(DROP_FADE);
+
     // Bars and toasts come in past the screen's edge they sit nearest and
     // leave the same way. side: top, bottom, left, right, or start / end,
     // which follow the page's direction.
@@ -387,7 +411,7 @@
     return {
       springs: { touch: TOUCH, desktop: DESK },
       busy, timing, reduced, still, setStill, desk, rtl, x, push, pop, grow, shrink, rise, sink, settle, dim, slideIn, slideOut, slideBack,
-      popFrom, popInto, popOut, dialogIn, dialogOut, edgeIn, edgeOut, morph, appear, vanish, measure, flip, ghostOut, fromPast,
+      popFrom, popInto, popOut, dropIn, dropOut, fast, fastFade, dialogIn, dialogOut, edgeIn, edgeOut, morph, appear, vanish, measure, flip, ghostOut, fromPast,
       pageOut, pageBack, pageIn, sideDrift, press,
     };
   }

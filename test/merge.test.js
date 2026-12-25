@@ -67,6 +67,18 @@ test("compareVersions treats junk as 0 rather than as from the future", () => {
   assert.strictEqual(compareVersions(undefined, "0.116.0"), -1);
 });
 
+test("itemIds names every item in the synced lists, and skips what isn't one", () => {
+  const { itemIds } = global.window.LifeLogMerge;
+  assert.deepStrictEqual(itemIds({ entries: [{ id: "a" }, null, {}], notes: [{ id: "a" }], boards: [{ id: "b" }], accomplishments: { 2026: [{ id: "c" }] } }), ["entries:a", "notes:a"]);
+  assert.deepStrictEqual(itemIds(null), []);
+});
+
+test("a merge never lowers the file's format", () => {
+  const { mergeAllSources } = global.window.LifeLogMerge;
+  assert.strictEqual(mergeAllSources({}, { version: 1 }, { version: 2 }).version, 2);
+  assert.strictEqual(mergeAllSources({}, {}, {}).version, 1);
+});
+
 test("maxVersion keeps the newer, and either one when the other is missing", () => {
   assert.strictEqual(maxVersion("0.116.0", "0.117.0"), "0.117.0");
   assert.strictEqual(maxVersion("0.117.0", "0.116.0"), "0.117.0");

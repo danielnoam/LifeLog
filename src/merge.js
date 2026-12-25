@@ -438,6 +438,20 @@
       .sort((a, b) => a[1] - b[1]).map(([it]) => it);
   }
 
+  // The format of lifelog.json (`version` in it), raised only by a change an
+  // older release can't merge without losing something: this builds a fresh
+  // document from the keys it knows, so a new root key is one. A device or
+  // bridge below the file's format stops syncing until it's updated
+  // (storage.js's guards, bridge/tools.js).
+  const DATA_FORMAT = 1;
+
+  // Every item in the lists that sync, as "<list>:<id>".
+  function itemIds(d) {
+    const out = [];
+    for (const key of COLLECTION_KEYS) if (d && Array.isArray(d[key])) for (const x of d[key]) if (x && x.id) out.push(key + ":" + x.id);
+    return out;
+  }
+
   function mergeAllSources(base, local, remote) {
     base = base || {}; local = local || {}; remote = remote || {};
     const out = {};
@@ -448,7 +462,7 @@
     out.financeCategories = mergeFinanceCategories(base.financeCategories, local.financeCategories, remote.financeCategories);
     out.accomplishments = mergeAccomplishmentYears(base.accomplishments, local.accomplishments, remote.accomplishments);
     out.settings = mergeSettings(base.settings, local.settings, remote.settings);
-    out.version = local.version || remote.version || 1;
+    out.version = Math.max(local.version || 1, remote.version || 1);
     // The newest build that has ever written this document, carried across
     // the merge as a high-water mark rather than "whoever saved last" — a
     // device running behind must not be able to lower it, or the device that
@@ -507,7 +521,7 @@
   }
 
   const api = {
-    COLLECTION_KEYS, byId, mergeBoards, mergeInvest, sameContent, flattenAccomplishments, unflattenAccomplishments,
+    COLLECTION_KEYS, DATA_FORMAT, itemIds, byId, mergeBoards, mergeInvest, sameContent, flattenAccomplishments, unflattenAccomplishments,
     compareVersions, maxVersion,
     stampChangedItems, diffCollection, diffSnapshots, summarizeConflicts,
     mergeCollection, mergeAccomplishmentYears, mergeSettings, mergeAllSources, settingsFromBackup,

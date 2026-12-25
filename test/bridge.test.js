@@ -497,6 +497,16 @@ test("undo puts back exactly what the last change touched, and won't trample a l
   assert.strictEqual(data().financeEntries.length, 2);
 });
 
+test("data of a newer format is read but not saved over", async () => {
+  reset();
+  const newer = data();
+  newer.version = 99;
+  fs.writeFileSync(FILE, JSON.stringify(newer));
+  await refused("lifelog_add_note", { text: "x" }, /newer LifeLog/);
+  assert.deepStrictEqual(data(), newer);
+  reset();
+});
+
 test("a save that loses a race is made again on top of the newer file", async () => {
   reset();
   const { openStore, readConfig } = require("../bridge/store.js");
