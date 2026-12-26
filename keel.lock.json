@@ -41,7 +41,7 @@
     "RULES.md": "f8fbc3bd6d29856e23fc2702f7becb5ad90d8fad6be365aa9cc890793023b84e",
     ".github/workflows/keel-android.yml": "d988ab912954412612c1ecbccbf435dbbe053dabe11a0f6c6fc4797a308a6245",
     ".github/workflows/keel-desktop.yml": "f70066b4649d32a2777bd64b211bc889ccdcbcb7af4e6da6bdd52af8f213883c",
-    ".github/workflows/keel-ios.yml": "b101ed286efb39717e29808b62a61e7813d6635e84178253de31185853794d48",
+    ".github/workflows/keel-ios.yml": "9df0e31db888fcfb6cbf4fe40718ce0f6fd9acec9397bc870333d3f683e3468b",
     ".github/workflows/keel-pages.yml": "314bd981f1472e55c13b4be18bf240cb4b34e954ca24da3b75f974767a9099fe",
     ".github/workflows/test-builds.yml": "d334076e5b05ed68ccb689d6a667db8dfa8fd5d8eb5deda51da9345a6820febb",
     ".github/workflows/auto-merge.yml": "18278d51f52f233249de143d9a9efb07ebff11de7579f23582c52b9f1e4ac405"

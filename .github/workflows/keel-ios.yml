@@ -168,7 +168,10 @@ jobs:
 
       # The Android workflow creates the release; this waits for it rather than
       # racing it, since whichever created it first would leave the other's
-      # "already released" check skipping its own upload.
+      # "already released" check skipping its own upload. Only the push that
+      # releases (the commit app-v<version> tags) attaches: a later merge
+      # would put unreleased code on the release. Run by hand, it goes on the
+      # current version's release, which is what that's for.
       - name: Attach to the release
         if: github.ref == 'refs/heads/main'
         env:
@@ -176,7 +179,14 @@ jobs:
           V: ${{ steps.v.outputs.version }}
         run: |
           for i in $(seq 1 40); do
-            if gh release view "app-v$V" >/dev/null 2>&1; then
+            # Before the tag exists the API answers 422 and gh prints the
+            # error body, which isn't a commit.
+            AT="$(gh api "repos/$GITHUB_REPOSITORY/commits/app-v$V" --jq .sha 2>/dev/null || true)"
+            [[ "$AT" =~ ^[0-9a-f]{40}$ ]] || AT=""
+            if [ -n "$AT" ] && [ "$AT" != "$GITHUB_SHA" ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+              echo "app-v$V was released from another commit; this merge isn't a release, so nothing is attached"; exit 0
+            fi
+            if [ -n "$AT" ] && gh release view "app-v$V" >/dev/null 2>&1; then
               gh release upload "app-v$V" "$APP.ipa" --clobber
               exit 0
             fi
