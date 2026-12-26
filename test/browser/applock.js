@@ -36,6 +36,8 @@ const v100 = (pin) => ({ ...base, pinSalt: "abcd", pinHash: nodeCrypto.createHas
     return { ctx, page, saved, type, opens, refused, asked };
   };
 
+  const up = (a) => a.page.isVisible("#lockScreen");
+
   for (const [name, make, pin] of [["set since 0.262.0", v262, "482913"], ["set before 0.262.0", v100, "1234"]]) {
     const a = await open(make(pin));
     await a.type(pin.slice(0, 4));
@@ -80,6 +82,11 @@ const v100 = (pin) => ({ ...base, pinSalt: "abcd", pinHash: nodeCrypto.createHas
     await a.page.evaluate(() => document.querySelector("#settingsBtn").click());
     await a.page.click('.srow[data-page="lock"]');
     await a.page.click("#setPinBtn");
+    check("Change PIN asks for the current one first", await up(a) && await a.page.isHidden("#privacyPinForm"));
+    check("with no way round it: no fingerprint, no reset, and a Cancel", await a.page.isHidden("#lockBioBtn") && await a.page.isHidden("#lockResetBtn") && await a.page.isVisible("#lockCancelBtn"));
+    await a.type("482913");
+    await a.page.waitForSelector("#privacyPinForm:not([hidden])");
+    check("the right one opens the form, with the cursor in it", !(await up(a)) && await a.page.evaluate(() => document.activeElement.id === "newPin"));
     await a.page.fill("#newPin", "77777");
     await a.page.fill("#confirmPin", "77777");
     await a.page.click("#savePinBtn");
@@ -90,6 +97,75 @@ const v100 = (pin) => ({ ...base, pinSalt: "abcd", pinHash: nodeCrypto.createHas
     await a.page.waitForSelector("#lockScreen:not([hidden])");
     await a.type("77777");
     check("and it opens the app", await a.opens());
+    await a.ctx.close();
+  }
+
+  {
+    // Settings, in the hands of someone who doesn't know the PIN.
+    const a = await open({ ...v262("4829"), credentialId: "x", bioOnOpen: false });
+    const same = async () => { const p = await a.saved(); return p.enabled && p.pinHash === oldHash("4829", SALT) && p.credentialId === "x"; };
+    check("the lock itself has no Cancel", await a.page.isHidden("#lockCancelBtn") && await a.page.isVisible("#lockResetBtn"));
+    await a.type("4829");
+    await a.page.press("#lockPinInput", "Enter");
+    await a.opens();
+    a.page.on("dialog", (d) => d.accept());
+    await a.page.evaluate(() => document.querySelector("#settingsBtn").click());
+    await a.page.click('.srow[data-page="lock"]');
+
+    await a.page.click("#removePinBtn");
+    check("Remove PIN asks for it", await up(a) && await same());
+    await a.type("0000");
+    check("a wrong one counts towards the lock's own wait", await a.refused(1));
+    check("and removes nothing", await up(a) && await same());
+    await a.page.keyboard.press("Tab");
+    check("Tab stays on the keypad", await a.page.evaluate(() => !!document.activeElement.closest("#lockScreen")));
+    await a.page.keyboard.press("Escape");
+    check("Escape goes back to Settings, with the PIN still set", !(await up(a)) && await a.page.isVisible("#removePinBtn") && await same());
+
+    await a.page.click("#privacyEnabled");
+    check("turning Require unlock off asks for it", await up(a) && await same());
+    await a.page.click("#lockCancelBtn");
+    check("and Cancel leaves it on", await a.page.isChecked("#privacyEnabled") && await same());
+
+    // Put away with the keypad up: Cancel mustn't be a way past the lock.
+    await a.page.click("#setPinBtn");
+    await a.page.evaluate(() => {
+      const set = (v) => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
+      const now = Date.now;
+      set("hidden");
+      Date.now = () => now() + 6 * 60000;
+      set("visible");
+      Date.now = now;
+    });
+    check("put away long enough, the lock takes over from it", await up(a) && await a.page.isHidden("#lockCancelBtn"));
+    await a.page.keyboard.press("Escape");
+    await a.page.evaluate(() => document.querySelector("#setPinBtn").click());
+    check("and Settings underneath can't bring the Cancel back", await up(a) && await a.page.isHidden("#lockCancelBtn") && await a.page.isHidden("#privacyPinForm"));
+    await a.type("4829");
+    await a.opens();
+
+    // The form, once allowed, doesn't stay open for whoever comes next.
+    if (await a.page.isHidden("#settingsModal")) await a.page.evaluate(() => document.querySelector("#settingsBtn").click());
+    if (await a.page.isHidden("#setPinBtn")) await a.page.click('.srow[data-page="lock"]');
+    await a.page.click("#setPinBtn");
+    await a.type("4829");
+    await a.page.waitForSelector("#privacyPinForm:not([hidden])");
+    await a.page.evaluate(() => { document.querySelector("#closeSettingsBtn").click(); });
+    await a.page.evaluate(() => document.querySelector("#settingsBtn").click());
+    check("closing Settings shuts the new PIN's form", await a.page.evaluate(() => document.querySelector("#privacyPinForm").hidden));
+    if (await a.page.isHidden("#setPinBtn")) await a.page.click('.srow[data-page="lock"]');
+
+    await a.page.click("#privacyEnabled");
+    await a.type("4829");
+    await a.opens();
+    check("the right PIN turns Require unlock off", await a.page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).enabled === false, KEY).then(() => true, () => false) && !(await a.page.isChecked("#privacyEnabled")));
+    await a.page.click("#removePinBtn");
+    await a.type("4829");
+    await a.opens();
+    const now = await a.saved();
+    check("and removes the PIN, the fingerprint with it", !now.pinHash && !now.credentialId && !now.enabled, now);
+    await a.page.click("#setPinBtn");
+    check("setting a first PIN asks for nothing", !(await up(a)) && await a.page.isVisible("#privacyPinForm"));
     await a.ctx.close();
   }
 

@@ -4008,6 +4008,7 @@ html.force-mobile .view-options-overlay[hidden] > .modal { translate: 0 100%; }
 
 .lock-pin-form { display: flex; flex-direction: column; gap: 8px; }
 .lock-pin-form[hidden] { display: none; }
+.lock-pin-form > .btn { min-height: 44px; }
 .lock-pin-dots { display: flex; justify-content: center; gap: 16px; margin-bottom: 6px; }
 .lock-pin-dots span {
   width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--border-strong);
@@ -4047,6 +4048,7 @@ html.force-mobile .view-options-overlay[hidden] > .modal { translate: 0 100%; }
   display: block; margin: 16px auto 0; background: none; border: none; cursor: pointer;
   color: var(--text-dim); font-size: var(--fs-xs); text-decoration: underline;
 }
+.lock-reset-btn[hidden] { display: none; }
 .lock-reset-btn:hover { color: var(--accent); }
 
 
