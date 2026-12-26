@@ -11,6 +11,9 @@
 // hash; test/keel.test.js runs --check, so a shared file changed in an app
 // fails its tests. Fix it in keel, tag a release, sync each app.
 //
+// An app that asks for one of keel's optional groups gets its files too:
+// "use": ["workflows"] in keel.config.json is the build workflows.
+//
 // A file edited here since the last sync is never written over: the sync
 // stops and names it, unless --force (the edit is then lost). The same goes
 // for a file the app has of its own where keel now has one: move what's the
@@ -47,20 +50,26 @@ function check(root = ROOT) {
 function sync(from, { root = ROOT, force = false } = {}) {
   const list = readJson(path.join(from, "keel.files.json"), null);
   if (!list || !Array.isArray(list.files)) throw new Error(from + " has no keel.files.json");
+  // Where each file goes here, and where keel keeps it.
+  const source = Object.fromEntries(list.files.map((rel) => [rel, rel]));
+  for (const group of readJson(path.join(root, "keel.config.json"), {}).use || []) {
+    if (!list.optional || !list.optional[group]) throw new Error("keel " + list.version + " has no optional group " + group + " (keel.config.json's use)");
+    Object.assign(source, list.optional[group]);
+  }
   const before = check(root);
   if (before.changed.length && !force) {
     throw new Error("edited here since the last sync (" + before.changed.join(", ") + "). Move the change into keel first, or run again with --force to drop it.");
   }
   if (before.lock && !force) {
-    const own = list.files.filter((rel) => {
-      const to = path.join(root, rel), src = path.join(from, rel);
+    const own = Object.keys(source).filter((rel) => {
+      const to = path.join(root, rel), src = path.join(from, source[rel]);
       return !before.lock.files[rel] && fs.existsSync(to) && fs.existsSync(src) && hash(fs.readFileSync(to)) !== hash(fs.readFileSync(src));
     });
     if (own.length) throw new Error("keel " + list.version + " now has " + own.join(", ") + ", and this app has its own. Keep what's the app's somewhere else (CHANGELOG.md in keel says where), then run again with --force to take keel's.");
   }
   const files = {};
-  for (const rel of list.files) {
-    const src = path.join(from, rel);
+  for (const rel of Object.keys(source)) {
+    const src = path.join(from, source[rel]);
     if (!fs.existsSync(src)) throw new Error("keel " + list.version + " lists " + rel + " but doesn't have it");
     const to = path.join(root, rel);
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -78,7 +87,7 @@ function sync(from, { root = ROOT, force = false } = {}) {
     }
   }
   fs.writeFileSync(path.join(root, LOCK), JSON.stringify({ version: list.version, files }, null, 2) + "\n");
-  return { was: before.lock && before.lock.version, version: list.version, count: list.files.length, removed };
+  return { was: before.lock && before.lock.version, version: list.version, count: Object.keys(files).length, removed };
 }
 
 // A tag of keel, cloned into a temporary folder. git uses whatever access

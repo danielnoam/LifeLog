@@ -7,11 +7,16 @@
 // - REQUEST_INSTALL_PACKAGES, for the in-app update: without it Android
 //   refuses to install an APK an app hands it. The person still approves
 //   each install on Android's own screen.
-// - No cloud backup: allowBackup="false" on <application>. The WebView's
-//   storage holds everything the app keeps, tokens included, and
-//   Capacitor's template has allowBackup="true", which would put it in the
-//   phone's Google backup. The template's attribute is replaced, not
-//   skipped, which is what the `replace` flag is for.
+// - The phone's Google backup never gets the WebView's storage, which holds
+//   everything the app keeps, tokens included. Capacitor's template has
+//   allowBackup="true", which would send it all, so it's replaced:
+//   - without "phoneBackup" in keel.config.json, by "false";
+//   - with it, by rules that name what goes: those folders of the app's
+//     files, and keel-backup/, where src/keel/phonebackup.js writes a copy
+//     with no secrets in it. Rules that name something leave out all the
+//     rest, and Android holds a restore to them too.
+//   A move from phone to phone (Android 12 on) has a section of its own,
+//   and carries everything when that's left out, so it gets the same list.
 //
 // The rest is the app's own, from tools/app-build.js's android:
 //   entries  { inside: "manifest" | "application" | "activity", xml }
@@ -24,15 +29,21 @@
 // Idempotent, and fails loudly if a tag it needs isn't there.
 const fs = require("fs");
 const path = require("path");
-const { appBuild } = require("./app-config.js");
+const { appBuild, config } = require("./app-config.js");
 
 const OWN = appBuild().android || {};
 const ENTRIES = [
   { inside: "manifest", xml: '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />' },
   ...(OWN.entries || []),
 ];
+const own = fs.existsSync(path.join(__dirname, "..", "keel.config.json"));
+const BACKUP = (own && config().phoneBackup) || null;
 const ATTRS = [
-  { on: "application", attr: 'android:allowBackup="false"', replace: true },
+  { on: "application", attr: `android:allowBackup="${!!BACKUP}"`, replace: true },
+  ...(BACKUP ? [
+    { on: "application", attr: 'android:fullBackupContent="@xml/keel_backup"', replace: true },
+    { on: "application", attr: 'android:dataExtractionRules="@xml/keel_backup_rules"', replace: true },
+  ] : []),
   ...(OWN.attrs || []),
 ];
 const TAGS = {
@@ -77,6 +88,16 @@ function patch(xml, { entries = ENTRIES, attrs = ATTRS } = {}) {
   return out;
 }
 
+// res/xml/: the first for Android 11 and older, the second for 12 on.
+function backupRules(paths) {
+  const list = (pad) => ["keel-backup", ...paths].map((p) => `${pad}<include domain="file" path="${p}" />\n`).join("");
+  const head = '<?xml version="1.0" encoding="utf-8"?>\n';
+  return {
+    "keel_backup.xml": head + "<full-backup-content>\n" + list("    ") + "</full-backup-content>\n",
+    "keel_backup_rules.xml": head + "<data-extraction-rules>\n" + ["cloud-backup", "device-transfer"].map((t) => `    <${t}>\n${list("        ")}    </${t}>\n`).join("") + "</data-extraction-rules>\n",
+  };
+}
+
 // Raised, never lowered; fails if Capacitor moved the line.
 function minSdk(vars, min = OWN.minSdk || 0) {
   const m = /minSdkVersion\s*=\s*(\d+)/.exec(vars);
@@ -91,6 +112,11 @@ if (require.main === module) {
   const before = fs.readFileSync(file, "utf8"), after = patch(before);
   fs.writeFileSync(file, after);
   console.log("android: manifest " + (before === after ? "already had" : "gained") + " the app's entries");
+  if (BACKUP) {
+    fs.mkdirSync(path.join(main, "res", "xml"), { recursive: true });
+    for (const [name, text] of Object.entries(backupRules(BACKUP))) fs.writeFileSync(path.join(main, "res", "xml", name), text);
+    console.log("android: Google's backup takes " + ["keel-backup", ...BACKUP].join(", ") + " and nothing else");
+  }
   if (OWN.minSdk) {
     const vars = path.join(android, "variables.gradle");
     fs.writeFileSync(vars, minSdk(fs.readFileSync(vars, "utf8")));
@@ -98,4 +124,4 @@ if (require.main === module) {
   }
   if (OWN.after) OWN.after(main, { appId: require("../capacitor.config.json").appId });
 }
-module.exports = { patch, minSdk, ENTRIES, ATTRS };
+module.exports = { patch, minSdk, backupRules, ENTRIES, ATTRS };

@@ -72,7 +72,8 @@ src/keel/           from keel (danielnoam/keel): the setup link's QR codes,
                     the errors this device hit, releases.js, the update check's
                     and Test builds' look at the releases (sw-preview.js is
                     sw.js's half), update.js, the APK download and installer
-                    behind platform.js's downloadUpdate, and drive.js
+                    behind platform.js's downloadUpdate, phonebackup.js, the
+                    file Android's Google backup takes, and drive.js
 src/vendor/         rough.js and the Virgil font (boards)
 src/styles.css      every style and the four themes
 native/             Android and iOS widgets, reminders, share extension
@@ -100,10 +101,10 @@ keel.lock.json      (danielnoam/keel): see below
 
 The files listed in `keel.lock.json` (server.js, src/keel/qr.js,
 src/keel/github.js, src/keel/drive.js, src/keel/errlog.js, src/keel/platform.js, src/keel/motion.js, src/keel/i18n.js, src/keel/releases.js,
-src/keel/update.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/sw-preview.js,
+src/keel/update.js, src/keel/phonebackup.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/sw-preview.js,
 tools/release.js, tools/note.js and tools/cut-release.js (a note, a release), tools/status.js (a PR's checks and builds),
 tools/match-release.js and tools/rebuild-test-builds.js (test builds keep up with releases), the build tools (tools/app-config.js, build-www.js, android-manifest.js, android-version.js, ios-project.js, desktop-files.js,
-sign-apk.sh, test-build.sh), tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
+sign-apk.sh, test-build.sh, test-labels.js), tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
 test/keel.test.js, RULES.md, the github-pages skill) come from keel. Don't edit
 them here: `test/keel.test.js` fails. Change them in keel, tag a
 release there, then `node tools/keel-sync.js v<version>` in a PR here.

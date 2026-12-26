@@ -4,9 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 
-// ---- Android (tools/android-manifest.js, which also turns the cloud backup
-// off: the WebView's storage is the whole log plus the GitHub token and the
-// PIN hash, and the widgets' preferences hold note text)
+// ---- Android (tools/android-manifest.js, which also keeps the phone's
+// Google backup to the one file src/settings.js writes for it: the WebView's
+// storage has the GitHub token and the PIN hash too, and never goes)
 
 const ANDROID = {
   entries: [

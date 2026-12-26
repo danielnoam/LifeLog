@@ -519,12 +519,49 @@
   const deviceName = () => { const P = window.LifeLogPlatform || {}; return P.android ? "Android" : P.ios ? "iPhone" : P.windows ? "Windows" : P.linux ? "Linux" : "Browser"; };
   const mb = (n) => (n >= 1048576 ? i18n.t("{size} MB", { size: (n / 1048576).toFixed(1) }) : i18n.t("{size} KB", { size: String(Math.max(1, Math.round(n / 1024))) }));
 
-  async function driveBackupText() {
+  async function backupDoc() {
     const B = window.LifeLogBoards, I = window.LifeLogInvest;
     const boards = B ? await B.boardsForExport() : undefined;
     const invest = I ? await I.ensureLoaded().then((d) => JSON.parse(JSON.stringify(d))).catch(() => null) : null;
-    return JSON.stringify({ ...Storage.withoutSecrets(state.data), boards, ...(invest ? { watchlist: invest.watchlist, pins: invest.pins } : {}),
-      backupOf: "lifelog", backedUpAt: new Date().toISOString() });
+    return { ...Storage.withoutSecrets(state.data), boards, ...(invest ? { watchlist: invest.watchlist, pins: invest.pins } : {}), backupOf: "lifelog" };
+  }
+  const driveBackupText = async () => JSON.stringify({ ...await backupDoc(), backedUpAt: new Date().toISOString() });
+
+  async function putBack(got) {
+    if (!got || got.backupOf !== "lifelog" || !Array.isArray(got.entries)) throw new Error(i18n.t("That file isn't a LifeLog backup."));
+    const { boards, watchlist, pins, backupOf, backedUpAt, ...data } = got;
+    state.data = normalize(Storage.withSecretsFrom(data, state.data));
+    afterDataChange();
+    await persist();
+    if (Array.isArray(boards) && window.LifeLogBoards) await window.LifeLogBoards.replaceAll(boards);
+    if (Array.isArray(watchlist) && window.LifeLogInvest) await window.LifeLogInvest.replaceDoc({ watchlist, pins: pins || [] });
+    refreshHistoryList().catch(() => {});
+  }
+
+  // ---------- the phone's Google backup (Android, keel's phonebackup.js) ----------
+  // Android's own backup takes one file of ours, written as the app is left:
+  // the same document a Drive backup is, so no key, token or PIN is in it.
+  // A new phone starts from it. An empty log is never written: it would
+  // take the place of the good copy.
+  let googleCopy = null;
+  const hasData = (d) => !!d && ["entries", "backlog", "notes", "financeEntries", "habits", "projects", "todos"].some((k) => Array.isArray(d[k]) && d[k].length);
+  const googleBackup = () => googleCopy || (googleCopy = window.Keel.phoneBackup.create({
+    key: "lifelog-google-backup-v1", read: async () => (hasData(state.data) ? backupDoc() : null),
+  }));
+  // `empty`: this device had nothing of its own and doesn't sync.
+  async function startGoogleBackup(empty) {
+    const G = googleBackup();
+    if (!G.on) return;
+    if (empty) {
+      const got = await G.find();
+      if (got) {
+        try { await putBack(got); toast(i18n.t("Restored from this phone's Google backup")); }
+        catch (e) { toast(i18n.t("Restore failed: {error}", { error: e.message || e }), true); return; }
+      }
+    }
+    // With data here already, what's here is the newer: nothing to take.
+    if (!empty || hasData(state.data)) G.done();
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") G.save(); });
   }
 
   // Settings → Sync → This device (2026-11). Where the data has another
@@ -561,6 +598,8 @@
       const D = Drive(), G = Gcal();
       if (D && D.on) await D.disconnect().catch(() => {});
       if (G && G.on) { try { G.disconnect(); } catch (e) { /* its keys go below */ } }
+      // Or the next start would take this for a new phone and bring it back.
+      await googleBackup().forget();
       await Storage.eraseDevice();
     } catch (e) {
       toast(i18n.t("Couldn't erase this device: {error}", { error: (e && e.message) || e }), true);
@@ -671,14 +710,7 @@
     try {
       setSyncing(i18n.t("Restoring…"));
       const got = await Drive().download(f.id);
-      if (!got || got.backupOf !== "lifelog" || !Array.isArray(got.entries)) throw new Error(i18n.t("That file isn't a LifeLog backup."));
-      const { boards, watchlist, pins, backupOf, backedUpAt, ...data } = got;
-      state.data = normalize(Storage.withSecretsFrom(data, state.data));
-      afterDataChange();
-      await persist();
-      if (Array.isArray(boards) && window.LifeLogBoards) await window.LifeLogBoards.replaceAll(boards);
-      if (Array.isArray(watchlist) && window.LifeLogInvest) await window.LifeLogInvest.replaceDoc({ watchlist, pins: pins || [] });
-      refreshHistoryList().catch(() => {});
+      await putBack(got);
       toast(i18n.t("Restored the backup from {when}", { when }));
     } catch (e) {
       toast(i18n.t("Restore failed: {error}", { error: e.message || e }), true);
@@ -2455,6 +2487,7 @@
 
   window.LifeLogSettings = {
     init,
+    startGoogleBackup,
     wire,
     openSettings,
     closeSettings, // Escape handler in app.js
