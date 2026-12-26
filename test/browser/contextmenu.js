@@ -122,6 +122,26 @@ const { check, done } = tally();
   await page.waitForTimeout(300);
   check("inside a sheet: no menu, and no browser menu", await fire(".modal-overlay:not([hidden]) .modal, .modal-overlay:not([hidden])") && (await items()).length === 0);
 
+  // Where it opens (Keel.place.menu since Dec 2026), in both languages.
+  await page.keyboard.press("Escape");
+  for (const lang of ["en", "he"]) {
+    await page.evaluate((l) => localStorage.setItem("lifelog.lang", l), lang);
+    await go({ view: "timeline", timelineMode: "entries" });
+    const at = (x, y, bars) => page.evaluate(({ x, y, bars }) => {
+      const css = document.documentElement.style;
+      css.setProperty("--safe-area-inset-bottom", bars ? "48px" : "0px");
+      window.LifeLogContextMenu.open(x, y, [1, 2, 3].map((n) => ({ label: "Item " + n, run() {} })));
+      const m = document.querySelector(".ctx-menu"), out = { l: m.offsetLeft, t: m.offsetTop, r: m.offsetLeft + m.offsetWidth, b: m.offsetTop + m.offsetHeight };
+      window.LifeLogContextMenu.close();
+      css.removeProperty("--safe-area-inset-bottom");
+      return out;
+    }, { x, y, bars });
+    const mid = await at(400, 300), edge = await at(1260, 790), bars = await at(400, 790, true);
+    check(lang + ": opens down and right of the pointer", mid.l === 400 && mid.t === 300, mid);
+    check(lang + ": at the corner it opens to the pointer's left and slides up", edge.r === 1260 && edge.b === 792, edge);
+    check(lang + ": and stays above the phone's bar", bars.b === 744, bars);
+  }
+
   check("no page errors", errs.length === 0, errs);
   await b.close();
   done();

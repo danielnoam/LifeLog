@@ -2965,11 +2965,10 @@
     drawLinkPick();
     pop.classList.remove("is-leaving");
     pop.hidden = false;
-    const p = caretPoint(ta), w = pop.offsetWidth, h = pop.offsetHeight;
-    const left = Math.max(8, Math.min(p.x, innerWidth - w - 8));
-    const top = p.y + 4 + h > innerHeight - 8 ? Math.max(8, p.y - (parseFloat(getComputedStyle(ta).lineHeight) || 20) - h - 4) : p.y + 4;
-    pop.style.left = left + "px";
-    pop.style.top = top + "px";
+    // Under the caret's line, else above it, from the caret rightwards in
+    // either language.
+    const p = caretPoint(ta), line = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+    window.Keel.place.menu(pop, { left: p.x, right: p.x, top: p.y - line, bottom: p.y }, { end: document.documentElement.dir === "rtl" });
   }
   function pickLink(title) {
     const ta = $("#nText");
