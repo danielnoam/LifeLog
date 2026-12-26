@@ -3,6 +3,18 @@
 All notable changes to LifeLog are documented here. The version number
 always matches `APP_VERSION` in `src/app.js`, shown in Settings → About.
 
+## [0.332.0] - 2026-12-26
+
+### Changed
+- App lock: changing or removing your PIN, or turning Require unlock off, asks for the current PIN first, so someone holding your unlocked phone can't do it. If you forgot it, the lock screen can still reset this device.
+- Android: the phone's Google backup keeps your log, boards and watchlist again, so a new phone starts with them. Your GitHub token, API keys and PIN are never in it, so connect sync and set the PIN again there. Pictures and past saves aren't in it either. Android only: the web, Windows and iPhone apps don't have it.
+- App lock: a PIN you set before this version needs Unlock or Enter the first time. After that it opens on its last digit again.
+
+### Fixed
+- App lock in Hebrew: the keypad runs 1 2 3 from the left, as phone keypads do. It was mirrored.
+- App lock: every wrong PIN counts towards the wait. PINs tried as you type weren't counted, so someone holding your phone could keep guessing.
+- On a phone, a held panel's menu on Home and the list of notes that [[ opens stay clear of the status and navigation bars.
+
 ## [0.331.0] - 2026-12-25
 
 ### Added
