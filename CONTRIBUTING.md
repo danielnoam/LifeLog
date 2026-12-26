@@ -277,7 +277,9 @@ force-push `main`.
 - A merge to **`main`** deploys the web app (`pages.yml`, once the tests
   pass), version bump or not.
 - **What builds by default (2026-11-04):** the web app, the APK and the
-  Windows app, nothing else unless Daniel asks. `android.yml` and
+  Windows app, nothing else unless Daniel asks. (`android.yml` and the
+  others say when; how is in keel's `keel-*.yml`, and LifeLog's own steps
+  in `keel.config.json`.) `android.yml` and
   `desktop.yml` (Windows) build every push to `main` (2026-11-18, which
   replaced 2026-11-08's web-only merges): a new `APP_VERSION` is a
   release, and every merge is the **unreleased** channel's next build.

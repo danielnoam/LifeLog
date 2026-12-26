@@ -88,7 +88,7 @@ test("a test build is a pre-release the updater never sees", () => {
   assert.ok(sh.includes("--prerelease") && sh.includes('gh pr list --head "$BRANCH" --state open'));
   const keel = fs.readFileSync(path.join(ROOT, "src/keel/releases.js"), "utf8");
   assert.ok(keel.includes('"/releases/latest"'), "the updater must keep reading releases/latest, which skips pre-releases");
-  const yml = fs.readFileSync(path.join(ROOT, ".github/workflows/android.yml"), "utf8");
+  const yml = fs.readFileSync(path.join(ROOT, ".github/workflows/keel-android.yml"), "utf8");
   assert.ok(/needs\.gate\.outputs\.test == 'true'\) && secrets\.ANDROID_KEYSTORE_B64/.test(yml), "the release key signs main and labelled test builds only");
 });
 

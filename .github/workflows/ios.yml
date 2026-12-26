@@ -1,17 +1,14 @@
-# Builds the iOS app from the same files as the web copy and the Android app
-# (0.216.0), and attaches it to the release the Android workflow publishes.
-#
-# There's no Apple developer account behind it yet, so it can't be signed for
-# real: what it makes is an ad-hoc-signed LifeLog.ipa, which AltStore or
-# SideStore sign with your own Apple ID when they install it (and re-sign
-# every 7 days). It carries the widget extension (0.217.0).
-# With an account, this is where signing and a TestFlight upload go — see
-# NOTES.md ("the iOS app"). A public repo's macOS minutes are free.
+# When the iOS app builds; how is keel-ios.yml's, with LifeLog's widgets and
+# share extension in keel.config.json. Only when asked (2026-11-04: Daniel
+# builds the web app, Windows and the APK by default). On main, run it by hand
+# (Actions → iOS app → Run workflow) and it attaches the IPA to the current
+# version's release; a push to main builds nothing. A branch builds when its
+# open pull request carries test-ios (not plain `test`), or when run by hand.
 name: iOS app
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!main"]
     paths-ignore: ["**.md", "test/**", ".claude/**", "docs/**", "tools/readme-shots.js"]
   workflow_dispatch:
 
@@ -19,173 +16,6 @@ permissions:
   contents: write
   pull-requests: read
 
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # Only when asked (2026-11-04: Daniel builds the web app, Windows and the
-  # APK by default, anything else only when he says so). On main, run this
-  # workflow by hand (Actions → iOS app → Run workflow) and it attaches the
-  # IPA to the current version's release; a push to main builds nothing.
-  # Any other branch builds when its open pull request carries test-ios
-  # (not plain `test`, which is the default set), or when run by hand on it
-  # (an artifact only, no pre-release).
-  gate:
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.g.outputs.build }}
-      test: ${{ steps.g.outputs.test }}
-    steps:
-      - id: g
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            if [ "$EVENT" = workflow_dispatch ]; then
-              echo "build=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "iOS builds only when run by hand, so no IPA for this push"
-              echo "build=false" >> "$GITHUB_OUTPUT"
-            fi
-            echo "test=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          LABELS=",$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json labels --jq '.[:1][] | [.labels[].name] | join(",")' 2>/dev/null || true),"
-          case "$LABELS" in
-            *,test-ios,*) echo "build=true" >> "$GITHUB_OUTPUT"; echo "test=true" >> "$GITHUB_OUTPUT" ;;
-            *) if [ "$EVENT" = workflow_dispatch ]; then
-                 echo "Run by hand without test-ios: the IPA is kept as this run's artifact only"
-                 echo "build=true" >> "$GITHUB_OUTPUT"
-               else
-                 echo "$BRANCH has no open pull request labelled test-ios, so no IPA build"
-                 echo "build=false" >> "$GITHUB_OUTPUT"
-               fi
-               echo "test=false" >> "$GITHUB_OUTPUT" ;;
-          esac
-
-  test:
-    needs: gate
-    if: needs.gate.outputs.build == 'true'
-    uses: ./.github/workflows/tests.yml
-
-  ipa:
-    needs: [gate, test]
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      # A test build gets the latest release's version, so it installs over it
-      # (tools/match-release.js). On this checkout only.
-      - name: Match the release's version
-        if: github.ref != 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
-          if [ -n "$TAG" ]; then node tools/match-release.js "$TAG"; else echo "No release yet"; fi
-
-      - name: Bundle the web app
-        run: node tools/build-www.js
-
-      # CocoaPods rather than Swift Package Manager: Google's ML Kit, which
-      # the QR scanner is built on, only ships as pods. `cap add` runs its own
-      # pod install before there's a chance to raise the template's iOS 15.0
-      # to the 15.5 ML Kit needs, so that install is allowed to fail — as long
-      # as the project itself was written — and `cap sync` below runs it again
-      # on the patched Podfile.
-      - name: Generate the iOS project
-        run: |
-          npx cap add ios --packagemanager CocoaPods || test -f ios/App/Podfile
-          node tools/ios-project.js
-
-      # The widgets (0.217.0) and the Share sheet entry (0.250.0): two more
-      # targets, added with CocoaPods' own xcodeproj library before pod
-      # install runs again in cap sync.
-      - name: Add the widgets and the share extension
-        run: |
-          ruby -e 'require "xcodeproj"' 2>/dev/null || gem install --user-install --no-document xcodeproj
-          ruby tools/ios-widgets.rb
-
-      - name: Icon and splash
-        run: >-
-          npx --yes @capacitor/assets@3 generate --ios
-          --iconBackgroundColor '#11141a' --iconBackgroundColorDark '#11141a'
-          --splashBackgroundColor '#11141a' --splashBackgroundColorDark '#11141a'
-
-      - name: Version
-        id: v
-        run: echo "version=$(node -p "require('./tools/build-www').appVersion()")" >> "$GITHUB_OUTPUT"
-
-      - run: npx cap sync ios
-
-      # The log's tail is where xcodebuild says what failed; the default shell
-      # runs with pipefail, so a failed build still fails the step.
-      - name: Build
-        working-directory: ios/App
-        run: >-
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release
-          -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          build 2>&1 | tail -80
-
-      # An .ipa is a zip of Payload/<name>.app. It's signed ad hoc — no
-      # identity, just a signature — because that's what carries the
-      # entitlements: an unsigned build has none, so the App Group the widgets
-      # read the app's data through wouldn't exist. AltStore and SideStore
-      # read the entitlements from this signature when they sign it for real.
-      # Inside out: frameworks, then the widgets, then the app.
-      - name: Package
-        run: |
-          mkdir -p Payload
-          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
-          [ ! -d Payload/App.app/Frameworks ] || find Payload/App.app/Frameworks -maxdepth 1 -name "*.framework" -exec codesign --force --sign - {} \;
-          codesign --force --sign - --entitlements native/widgets/ios/Extension/LifeLogWidgets.entitlements Payload/App.app/PlugIns/LifeLogWidgets.appex
-          codesign --force --sign - --entitlements native/widgets/ios/Share/LifeLogShare.entitlements Payload/App.app/PlugIns/LifeLogShare.appex
-          codesign --force --sign - --entitlements native/widgets/ios/App.entitlements Payload/App.app
-          codesign -d --entitlements - Payload/App.app/PlugIns/LifeLogWidgets.appex 2>&1 | grep -q application-groups
-          codesign -d --entitlements - Payload/App.app/PlugIns/LifeLogShare.appex 2>&1 | grep -q application-groups
-          zip -qry LifeLog.ipa Payload
-          ls -lh LifeLog.ipa
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LifeLog-${{ steps.v.outputs.version }}-ios-unsigned
-          path: LifeLog.ipa
-
-      # The Android workflow creates the release; this waits for it rather than
-      # racing it, since whichever created it first would leave the other's
-      # "already released" check skipping its own upload.
-      - name: Attach to the release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.version }}
-        run: |
-          for i in $(seq 1 40); do
-            if gh release view "app-v$V" >/dev/null 2>&1; then
-              gh release upload "app-v$V" LifeLog.ipa --clobber
-              exit 0
-            fi
-            sleep 30
-          done
-          echo "No app-v$V release after 20 minutes (did the Android build publish one?)"; exit 1
-
-      # A branch whose pull request is labelled test or test-ios: the IPA
-      # joins the test-<branch> pre-release the Android workflow made at this
-      # commit, or makes it when the label is test-ios alone.
-      - name: Attach to the test build
-        if: github.ref != 'refs/heads/main' && needs.gate.outputs.test == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.version }}
-        run: bash tools/test-build.sh attach LifeLog.ipa
+  ios:
+    uses: ./.github/workflows/keel-ios.yml

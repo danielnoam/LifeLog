@@ -316,13 +316,14 @@ const caps = JSON.parse(fs.readFileSync(path.join(ROOT, "src-tauri", "capabiliti
 test("the portable updater's key is the one latest.json writes", () => {
   const rs = fs.readFileSync(path.join(ROOT, "src-tauri", "src", "portable.rs"), "utf8");
   assert.match(rs, /pub const TARGET: &str = "windows-x86_64-portable";/);
-  const yml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "desktop.yml"), "utf8");
-  assert.match(yml, /tauri signer sign out\/LifeLog\.exe/);
+  assert.strictEqual(require("../tools/app-config.js").config().steps.desktopFiles, "bash tools/sign-portable.sh");
+  assert.match(fs.readFileSync(path.join(ROOT, "tools", "sign-portable.sh"), "utf8"), /tauri signer sign out\/LifeLog\.exe/);
 });
 
 test("it makes no MSI, whose version can't pass 0.255", () => {
   assert.ok(!conf.bundle.targets.includes("msi"));
-  assert.match(fs.readFileSync(path.join(ROOT, ".github", "workflows", "desktop.yml"), "utf8"), /"bundles":"nsis"/);
+  const { gate } = require("../tools/test-labels.js");
+  assert.deepStrictEqual(JSON.parse(gate("desktop", { main: true }).matrix).include.map((m) => m.bundles), ["nsis"]);
 });
 
 test("it bundles the desktop copy, built by the same tool", () => {
@@ -434,9 +435,12 @@ console.log("\nthe unreleased Windows update");
     const rs = fs.readFileSync(path.join(ROOT, "src-tauri/src/portable.rs"), "utf8");
     assert.ok(rs.includes('UNRELEASED: &str = "' + U.siteOf("danielnoam/LifeLog") + 'unreleased/latest.json"'));
     assert.ok(rs.includes('TARGET: &str = "' + U.TARGET + '"'));
-    const pages = fs.readFileSync(path.join(ROOT, ".github/workflows/pages.yml"), "utf8");
-    assert.ok(pages.indexOf("tools/unreleased-update.js fetch unreleased") > pages.indexOf("tools/unreleased.js fetch unreleased"));
-    assert.ok(fs.readFileSync(path.join(ROOT, ".github/workflows/desktop.yml"), "utf8").includes("name: " + U.ARTIFACT));
+    const pages = fs.readFileSync(path.join(ROOT, ".github/workflows/keel-pages.yml"), "utf8");
+    const c = require("../tools/app-config.js").config();
+    assert.strictEqual(c.steps.pages, "node tools/unreleased-update.js fetch unreleased");
+    assert.ok(pages.indexOf("app-config.js steps.pages") > pages.indexOf("tools/unreleased.js fetch unreleased"));
+    assert.strictEqual(c.unreleasedWindows, "LifeLog-portable.zip");
+    assert.ok(fs.readFileSync(path.join(ROOT, ".github/workflows/keel-desktop.yml"), "utf8").includes("name: " + U.ARTIFACT));
   });
 }
 

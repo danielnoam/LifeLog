@@ -1,0 +1,142 @@
+# keel: deploys the web app to GitHub Pages once the tests pass. It replaces
+# Pages' own "deploy from a branch", which publishes every push to main
+# whether or not anything works. The site is the repo as it stands, the
+# same files that branch deploy served (.nojekyll keeps them raw).
+#
+# It also serves the unreleased channel: the newest build of main (the
+# APK and the Windows installer, which android.yml and desktop.yml leave as
+# the artifacts unreleased-android and unreleased-windows) under
+# unreleased/, with build.json, by tools/unreleased.js. Not on the Releases
+# page, so only the app's Channel → Unreleased finds it. Hidden, not
+# private: the repo is public and the address can be guessed. Each deploy
+# puts them in, and a finished build of main deploys again to bring its
+# file in.
+#
+# Until the repo's Settings → Pages → Source is "GitHub Actions", Pages is
+# still deploying from the branch on its own, so this says so and stops
+# rather than failing.
+#
+# Called by the app's own pages.yml (that name: a deploy looks its earlier
+# runs up by it), which says when it runs and grants the permissions. The
+# app's tests.yml runs first. Synced from keel: change it there.
+name: Pages deploy
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name != 'workflow_run'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
+  deploy:
+    needs: test
+    # After a build of main: only a build that worked, and the test job is
+    # skipped (main's head was tested by its own push, checked below).
+    if: always() && (needs.test.result == 'success' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.second.outputs.page_url || steps.third.outputs.page_url }}
+    steps:
+      - name: Check Pages deploys from Actions
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kind=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null || echo unknown)
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          if [ "$kind" != "workflow" ]; then
+            echo "::notice::Pages deploys from '$kind', not from this workflow. Set Settings → Pages → Source to GitHub Actions to gate it on the tests."
+          fi
+
+      # After a build, main's head is deployed, never an older commit: the
+      # built one, or a newer one whose own deploy already passed its tests.
+      # Otherwise that deploy is still coming and will bring the file in.
+      - name: Which commit
+        id: at
+        if: steps.source.outputs.kind == 'workflow'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_run ]; then echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0; fi
+          HEAD=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$HEAD" = "$BUILT" ] || [ -n "$(gh run list -R "$GITHUB_REPOSITORY" -w pages.yml -c "$HEAD" -s success -L 1 --json databaseId --jq '.[].databaseId')" ]; then
+            echo "sha=$HEAD" >> "$GITHUB_OUTPUT"
+          else
+            echo "main is at ${HEAD:0:7}, whose own deploy hasn't passed yet; it brings the build in"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.at.outputs.sha
+        with:
+          persist-credentials: false
+          ref: ${{ steps.at.outputs.sha }}
+
+      - name: The unreleased channel
+        if: steps.at.outputs.sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/unreleased.js fetch unreleased
+
+      - name: The app's own part of the site
+        if: steps.at.outputs.sha
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CMD="$(node tools/app-config.js steps.pages)"
+          eval "$CMD"
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.at.outputs.sha
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: .
+
+      # deploy-pages looks the artifact up right after it's uploaded, and
+      # sometimes GitHub doesn't list it yet, or Pages is busy: so it waits
+      # and asks again, twice. Named by attempt, so running the job again
+      # doesn't find the last attempt's artifact beside its own and fail.
+      - uses: actions/deploy-pages@v4
+        if: steps.at.outputs.sha
+        id: deploy
+        continue-on-error: true
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      - name: Wait before the second try
+        if: steps.at.outputs.sha && steps.deploy.outcome == 'failure'
+        run: sleep 30
+
+      - uses: actions/deploy-pages@v4
+        if: steps.at.outputs.sha && steps.deploy.outcome == 'failure'
+        id: second
+        continue-on-error: true
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      - name: Wait before the third try
+        if: steps.at.outputs.sha && steps.second.outcome == 'failure'
+        run: sleep 90
+
+      - uses: actions/deploy-pages@v4
+        if: steps.at.outputs.sha && steps.second.outcome == 'failure'
+        id: third
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
