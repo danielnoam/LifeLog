@@ -22,14 +22,14 @@
   <div class="lock-screen" id="lockScreen" hidden>
     <div class="lock-box">
       <div class="lock-icon" data-ico="lock"></div>
-      <h2 data-t>LifeLog is locked</h2>
+      <h2 id="lockTitle" data-t>LifeLog is locked</h2>
       <p class="muted" id="lockHint" data-t>Enter your PIN to continue.</p>
 
       <form id="lockPinForm" class="lock-pin-form" hidden>
         <div class="lock-pin-dots" id="lockPinDots" aria-hidden="true"></div>
         <div class="lock-pin-row">
           <input id="lockPinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" data-t-attr="placeholder" />
-          <button class="btn btn-primary" type="submit" data-t>Unlock</button>
+          <button class="btn btn-primary" id="lockSubmitBtn" type="submit" data-t>Unlock</button>
         </div>
         <div class="lock-keypad" id="lockKeypad">
           <button type="button" class="lock-key" data-key="1">1</button>
@@ -45,6 +45,7 @@
           <button type="button" class="lock-key" data-key="0">0</button>
           <button type="button" class="lock-key" data-key="del" aria-label="Delete" data-t-attr="aria-label"><span data-ico="delete"></span></button>
         </div>
+        <button class="btn" id="lockCancelBtn" type="button" hidden data-t>Cancel</button>
       </form>
 
       <p class="lock-divider" id="lockDivider" hidden data-t>or</p>

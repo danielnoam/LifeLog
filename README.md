@@ -488,6 +488,7 @@ list gets the window too, its map beside the list.
   every save in Settings → History to restore or undo, Recently deleted,
   and how much room the GitHub repo has left, with what takes it.
 - **App lock**: a PIN, with fingerprint or face where the device has it.
+  Changing or removing the PIN, or turning the lock off, asks for it.
 - **Widgets**: on Android, tasks, habits, quick add, spending, note,
   random note, upcoming (releases and dated tasks), in progress, investments and
   calendar (a month of Google or the phone's calendars with tasks and

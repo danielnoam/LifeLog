@@ -5836,7 +5836,10 @@
 
   // Show the app-lock screen and resolve once the user unlocks it. Blocks
   // the rest of init() so no data is loaded/rendered until then.
-  function showLockScreen() {
+  // With `check` (what the PIN is for, in words) it's the same keypad asking
+  // for the PIN in Settings: the PIN and nothing else, a Cancel, and it
+  // resolves whether it was right. Use checkPin(), below.
+  function showLockScreen(check) {
     return new Promise((resolve) => {
       const screen = $("#lockScreen");
       const box = screen.querySelector(".lock-box");
@@ -5849,7 +5852,8 @@
       const errorEl = $("#lockError");
       const resetBtn = $("#lockResetBtn");
       const hasPin = !!state.privacy.pinHash;
-      const hasBio = !!state.privacy.credentialId;
+      const hasBio = !!state.privacy.credentialId && !check;
+      let over = false;
 
       screen.hidden = false;
       document.body.style.overflow = "hidden";
@@ -5857,7 +5861,12 @@
       bioBtn.hidden = !hasBio;
       divider.hidden = !(hasPin && hasBio);
       errorEl.hidden = true;
-      $("#lockHint").textContent = hasPin && hasBio
+      resetBtn.hidden = !!check;
+      $("#lockCancelBtn").hidden = !check;
+      $("#lockTitle").textContent = check ? i18n.t("Enter your current PIN") : i18n.t("LifeLog is locked");
+      $("#lockSubmitBtn").textContent = check ? i18n.t("Continue") : i18n.t("Unlock");
+      $("#lockHint").textContent = check ? check
+        : hasPin && hasBio
         ? i18n.t("Enter your PIN or use fingerprint/Face ID to continue.")
         : hasBio
         ? i18n.t("Use your device's fingerprint or Face ID to continue.")
@@ -5888,7 +5897,9 @@
         input.value = "";
         renderDots();
         if (!typed) return;
-        if (await pinLock.check(typed) === "ok") unlocked();
+        const said = await pinLock.check(typed);
+        if (over) return; // cancelled while it was looked at
+        if (said === "ok") unlocked();
         else if (pinLock.waitLeft()) { showError(""); renderWait(); }
         else { showError(i18n.t("Incorrect PIN")); input.focus(); }
       }
@@ -5926,6 +5937,9 @@
         box.classList.add("shake");
       }
       function cleanup() {
+        over = true;
+        cancelCheck = null;
+        window.removeEventListener("keydown", checkKey, true);
         clearInterval(waitTimer); waitTimer = null;
         keypad.classList.remove("waiting");
         input.disabled = false;
@@ -5941,6 +5955,7 @@
         box.classList.remove("shake");
       }
       function unlocked() {
+        if (check) { cleanup(); resolve(true); return; }
         state.privacy.lastUnlockAt = Date.now();
         savePrivacySettings();
         cleanup();
@@ -5950,6 +5965,23 @@
         e.preventDefault();
         return tryPin();
       };
+      // Settings is open underneath, and its Escape (a phone's Back too) and
+      // Tab would act on it rather than on this.
+      function checkKey(e) {
+        e.stopPropagation();
+        if (e.key === "Escape") { e.preventDefault(); cancelCheck(); return; }
+        if (e.key !== "Tab") return;
+        const stops = [...box.querySelectorAll("input, button")].filter((n) => !n.disabled && n.offsetParent);
+        const at = stops.indexOf(document.activeElement);
+        const next = e.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at + 1) % stops.length;
+        e.preventDefault();
+        stops[next].focus();
+      }
+      if (check) {
+        cancelCheck = () => { cleanup(); resolve(false); };
+        $("#lockCancelBtn").onclick = cancelCheck;
+        window.addEventListener("keydown", checkKey, true);
+      }
       bioBtn.onclick = async () => {
         errorEl.hidden = true;
         try { await verifyBiometric(state.privacy.credentialId); unlocked(); }
@@ -5992,6 +6024,7 @@
 
   // ---- re-lock, the privacy screen, the widgets (0.262.0) ----
   let lockShowing = false;
+  let cancelCheck = null; // set while checkPin()'s keypad is up
   let hiddenAt = 0;
   // Put away for relockMinutes or longer, the app asks again on return.
   // Once unlocked it used to stay so until the OS killed it, which on a
@@ -6003,8 +6036,22 @@
     const away = Date.now() - hiddenAt;
     hiddenAt = 0;
     if (minutes < 0 || away < minutes * 60 * 1000) return;
+    if (cancelCheck) cancelCheck(); // or its Cancel would be a way past the lock
     lockShowing = true;
     showLockScreen();
+  }
+  // Asks for the current PIN before Settings changes it, removes it or turns
+  // the lock off: an app left unlocked would otherwise let anyone do that,
+  // or lock its owner out with a PIN of their own. A fingerprint isn't taken
+  // here, since a new PIN has to be one the old PIN's owner chose. Never over
+  // the lock itself, whose keyboard can still reach Settings underneath.
+  async function checkPin(why) {
+    if (!state.privacy.pinHash) return true;
+    if (lockShowing || cancelCheck) return false;
+    const from = document.activeElement;
+    const ok = await showLockScreen(why);
+    if (!lockShowing && from && from.isConnected) from.focus({ preventScroll: true });
+    return ok;
   }
   function wireRelock() {
     document.addEventListener("visibilitychange", () => {
@@ -6736,7 +6783,7 @@
     setSyncing, refreshStorageStatus, schedulePoll, versionBehind, APP_VERSION,
     saveVisualSettings, savePrivacySettings, attachSwipe,
     applyMonthLayout, applyFont, applyTheme, applyForceLayout, applyMotion,
-    prefersReducedMotion, biometricState, pinLock, registerBiometric,
+    prefersReducedMotion, biometricState, pinLock, checkPin, registerBiometric,
     applyPrivacyScreen, widgetsChanged: () => Widgets.changed(),
     isMobileLayout, switchToView,
     updateSteamRetryUnresolvedButton: Sync.updateSteamRetryUnresolvedButton,

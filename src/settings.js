@@ -16,7 +16,7 @@
     setSyncing, refreshStorageStatus, versionBehind, APP_VERSION, schedulePoll,
     saveVisualSettings, savePrivacySettings, attachSwipe,
     applyMonthLayout, applyFont, applyTheme, applyForceLayout, applyMotion,
-    prefersReducedMotion, biometricState, pinLock, registerBiometric,
+    prefersReducedMotion, biometricState, pinLock, checkPin, registerBiometric,
     applyPrivacyScreen, widgetsChanged,
     isMobileLayout, switchToView,
     updateSteamRetryUnresolvedButton, updateSteamBackfillRawgButton,
@@ -30,7 +30,7 @@
       setSyncing, refreshStorageStatus, schedulePoll, versionBehind, APP_VERSION,
       saveVisualSettings, savePrivacySettings, attachSwipe,
       applyMonthLayout, applyFont, applyTheme, applyForceLayout, applyMotion,
-      prefersReducedMotion, biometricState, pinLock, registerBiometric,
+      prefersReducedMotion, biometricState, pinLock, checkPin, registerBiometric,
       applyPrivacyScreen, widgetsChanged,
       isMobileLayout, switchToView,
       viewToggles, settleDisabled,
@@ -972,6 +972,7 @@
   }
 
   function showPage(name, quiet) {
+    hidePinForm(); // left open, it would let the next person set a PIN without the old one
     if (name === "keyboard" && window.LifeLogKeys) window.LifeLogKeys.renderPage();
     if (name === "sync-space") { spacePictures = null; renderSpacePage(); }
     if (name === "sync") { renderDrive(); loadDriveList(false); }
@@ -2394,12 +2395,17 @@
     };
     $("#refreshReleasesBtn").onclick = refreshUpcomingReleases;
 
-    $("#privacyEnabled").onchange = () => {
+    $("#privacyEnabled").onchange = async () => {
       const checked = $("#privacyEnabled").checked;
       if (checked && !state.privacy.pinHash) {
         toast(i18n.t("Set a PIN first"), true);
         $("#privacyEnabled").checked = false;
         return;
+      }
+      if (!checked) {
+        $("#privacyEnabled").checked = true; // still on until the PIN says otherwise
+        if (!(await checkPin(i18n.t("To stop asking for it when LifeLog opens.")))) return;
+        $("#privacyEnabled").checked = false;
       }
       state.privacy.enabled = checked;
       savePrivacySettings();
@@ -2428,7 +2434,8 @@
       savePrivacySettings();
       widgetsChanged();
     };
-    $("#setPinBtn").onclick = () => {
+    $("#setPinBtn").onclick = async () => {
+      if (!(await checkPin(i18n.t("Then choose a new one.")))) return;
       $("#privacyPinForm").hidden = false;
       $("#setPinBtn").hidden = true;
       $("#savePinBtn").hidden = false;
@@ -2445,12 +2452,14 @@
       refreshPrivacyUI();
       toast(i18n.t("PIN set"));
     };
-    $("#removePinBtn").onclick = () => {
+    $("#removePinBtn").onclick = async () => {
       const alsoBio = !!state.privacy.credentialId;
       const msg = alsoBio
         ? i18n.t("Remove the PIN from this device? Fingerprint/Face ID requires a PIN fallback, so this will remove that too.")
         : i18n.t("Remove the PIN from this device?");
       if (!confirm(msg)) return;
+      if (!(await checkPin(i18n.t("To remove it from this device.")))) return;
+      hidePinForm();
       state.privacy.pinHash = null; state.privacy.pinSalt = null; state.privacy.pinKdf = null;
       state.privacy.pinIter = null; state.privacy.pinLen = null;
       if (alsoBio) state.privacy.credentialId = null;

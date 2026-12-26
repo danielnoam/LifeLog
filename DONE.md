@@ -275,6 +275,7 @@ Every release that adds a feature adds its line here in the same commit.
 ## Privacy and security
 
 - App lock with a PIN, fingerprint or face, and a stay-unlocked window (0.10.0, 0.15.0, 0.53.0)
+- Changing or removing the PIN, or turning Require unlock off, asks for the current PIN first; web, Windows and Android (next release)
 - Lock hardened, with Ask as the app opens and phone-only switches (0.262.0)
 - Sync setup asks for a fine-grained token for one repo, and refuses a public repo (0.260.0, 0.259.2)
 - A setup link asks before connecting (0.259.2)
