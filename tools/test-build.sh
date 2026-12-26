@@ -5,9 +5,8 @@
 #   bash tools/test-build.sh attach App.ipa     # ios.yml
 #   bash tools/test-build.sh desktop out/*      # desktop.yml
 #
-# Only an open pull request labelled for that platform gets one: `test`
-# (keel.config.json's test says which platforms that is), test-android,
-# test-ios, test-desktop, or test-linux (Linux and Windows). `create` remakes
+# Only an open pull request labelled for that platform gets one
+# (tools/test-labels.js says which label asks for what). `create` remakes
 # the pre-release (and its tag) at the pushed commit on every push; the others
 # wait for the one at this commit and add their files, or make it when no APK
 # is coming. A pre-release is never GitHub's "latest", so the app's updater,
@@ -23,8 +22,6 @@ shift
 FILES=("$@")
 ask() { node "$(dirname "$0")/app-config.js" "$1"; }
 APP="$(ask file)"
-PLAIN=" $(ask test) "
-TITLE_WORDS="$(ask testTitle)"
 
 BRANCH="${GITHUB_REF_NAME:?}"
 TAG="test-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
@@ -38,21 +35,14 @@ REST="${PR#*	}"
 LABELS=",${REST%%	*},"
 TITLE="${REST#*	}"
 
-# wants <platform>: its own label, or `test` when that covers it.
-wants() {
-  case "$LABELS" in *,"test-$1",*) return 0 ;; esac
-  case "$LABELS" in *,test,*) case "$PLAIN" in *" $1 "*) return 0 ;; esac ;; esac
-  return 1
-}
+# The title is read as text, never run.
+WANTS=" $(node "$(dirname "$0")/test-labels.js" wants "$LABELS" "$TITLE") "
+wants() { [[ "$WANTS" == *" $1 "* ]]; }
 APK=false; IPA=false; DESKTOP=false; LINUX=false
 if wants android; then APK=true; fi
 if wants ios; then IPA=true; fi
 if wants desktop; then DESKTOP=true; fi
-if wants linux; then DESKTOP=true; LINUX=true; fi
-# The title is read as text, never run.
-if [ -n "$TITLE_WORDS" ]; then
-  case "$(printf '%s' "$TITLE" | tr '[:upper:]' '[:lower:]')" in *"$(printf '%s' "$TITLE_WORDS" | tr '[:upper:]' '[:lower:]')"*) APK=true ;; esac
-fi
+if wants linux; then LINUX=true; fi
 
 publish() {
   gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true

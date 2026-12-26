@@ -173,10 +173,11 @@ test("the phone backup can write to Documents on every Android the app runs on",
   assert.strictEqual(twice.split("WRITE_EXTERNAL_STORAGE").length - 1, 1);
 });
 
-test("the app stays out of the phone's cloud backup: the template's allowBackup is turned off, once", () => {
+test("the phone's Google backup takes keel-backup/ alone, never the WebView's storage", () => {
   const out = patch(TEMPLATE);
-  assert.ok(/<application\b[^>]*android:allowBackup="false"/.test(out), out);
-  assert.ok(!out.includes('android:allowBackup="true"'), "the template's value is replaced, not joined");
+  assert.ok(/<application\b[^>]*android:fullBackupContent="@xml\/keel_backup"/.test(out) && /<application\b[^>]*android:dataExtractionRules="@xml\/keel_backup_rules"/.test(out), out);
+  assert.deepStrictEqual(require("../tools/app-config.js").config().phoneBackup, []);
+  for (const xml of Object.values(require("../tools/android-manifest.js").backupRules([]))) assert.ok([...xml.matchAll(/<include [^>]*>/g)].every((m) => m[0] === '<include domain="file" path="keel-backup" />') && xml.includes("<include"));
   assert.strictEqual(patch(out).split("allowBackup").length - 1, 1);
 });
 

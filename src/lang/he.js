@@ -2151,6 +2151,7 @@ Keel.i18n.strings("he", {
   "Restore the version from {when}?\n\nThis loads that version's data and saves it as your new current state (it becomes a new save — nothing already in your history is deleted).": "לשחזר את הגרסה מ-{when}?\n\nהנתונים של הגרסה ההיא ייטענו ויישמרו כמצב הנוכחי (זו תהיה שמירה חדשה — שום דבר בהיסטוריה לא נמחק).",
   "Restored {label}": "{label} שוחזר",
   "Restored {n} settings": { one: "הגדרה אחת שוחזרה", other: "{n} הגדרות שוחזרו" },
+  "Restored from this phone's Google backup": "שוחזר מגיבוי Google של הטלפון הזה",
   "Restored the backup from {when}": "הגיבוי מ-{when} שוחזר",
   "Restored version from {when}": "שוחזרה הגרסה מ-{when}",
   "Restoring…": "משחזר…",

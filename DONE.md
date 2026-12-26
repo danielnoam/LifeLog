@@ -279,7 +279,7 @@ Every release that adds a feature adds its line here in the same commit.
 - Sync setup asks for a fine-grained token for one repo, and refuses a public repo (0.260.0, 0.259.2)
 - A setup link asks before connecting (0.259.2)
 - Exports and the phone backup leave out API keys (0.260.0)
-- The apps stay out of the phone's cloud backup (0.261.0)
+- Android's Google backup carries the log, boards and watchlist to a new phone, with no token, API key or PIN in it (next release; out of it altogether from 0.261.0); iPhone's iCloud backup still has none of it
 - Content Security Policy (0.263.0)
 - The app lock's Forgot PIN reset also clears History's past saves on the device, which could hand the data back (0.325.0)
 

@@ -68,8 +68,8 @@
       "suites": ["anilist", "connections", "excalidraw", "gametimes", "gametimesfail", "hardcover", "igdbtimes", "importedit", "importkinds", "importmodes", "importskips", "importreview", "importundo", "letterboxd", "mdimport", "nextseries", "pricealert", "steamowned", "steamwishlist", "stremio", "tabio", "trello", "trelloboards", "trellomove", "v151", "waypage"]
     },
     "settings": {
-      "files": ["src/settings.js", "src/drive.js", "src/keel/drive.js", "src/keys.js", "src/testbuilds.js", "src/keel/releases.js", "src/keel/qr.js"],
-      "suites": ["bridgehistory", "datafolder", "datesettings", "drivebackup", "erasedevice", "desktopkeys", "keyboardsettings", "keystatus", "settingshistory", "settingspanel", "settingsrestore", "syncspace", "tabio", "tabmenu", "windowsapp"]
+      "files": ["src/settings.js", "src/drive.js", "src/keel/drive.js", "src/keel/phonebackup.js", "src/keys.js", "src/testbuilds.js", "src/keel/releases.js", "src/keel/qr.js"],
+      "suites": ["bridgehistory", "datafolder", "datesettings", "drivebackup", "erasedevice", "googlebackup", "desktopkeys", "keyboardsettings", "keystatus", "settingshistory", "settingspanel", "settingsrestore", "syncspace", "tabio", "tabmenu", "windowsapp"]
     },
     "search": {
       "files": ["src/search.js"],

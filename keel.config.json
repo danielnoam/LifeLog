@@ -1,5 +1,6 @@
 {
   "name": "LifeLog",
+  "phoneBackup": [],
   "testNote": "On Android, install LifeLog.apk from this page: it installs over the LifeLog you have and keeps your data, and the next release installs back over it as long as this branch didn't raise the version. **It syncs with your real data**, so Settings → History → Undo is how to take back anything it gets wrong.",
   "testNoteDesktop": "LifeLog-portable.zip is added when it's built (LifeLog.AppImage only with the label test-linux). On Windows, put the zip's LifeLog.exe over the one in your LifeLog folder; the data beside it stays."
 }

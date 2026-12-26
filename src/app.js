@@ -6150,6 +6150,7 @@
     if (cached) {
       state.data = normalize(cached.data);
       showData();
+      SettingsUI.startGoogleBackup(false);
       if (setupMsg) toast(setupMsg, setupErr);
       // Deliberately not awaited: that is the entire point of the split. The
       // promise is kept so persist() can wait on it — see the note there.
@@ -6183,6 +6184,7 @@
       else if (Storage.githubConnected && !githubReached) {
         toast(i18n.t("Offline — showing last saved copy; will sync when GitHub is reachable"), true);
       }
+      await SettingsUI.startGoogleBackup(source === "empty" && !Storage.githubConnected);
     }
 
     // PWA app shortcuts (manifest.json's `shortcuts`, long-press the

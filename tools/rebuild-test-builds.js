@@ -8,7 +8,8 @@
 //
 // Which workflows a label builds is read from the app's own
 // .github/workflows/test-builds.yml (its `case "$LABEL" in test|test-ios)
-// gh workflow run ios.yml` lines), so the two never disagree. A pull request
+// gh workflow run ios.yml` lines, or keel's own test-builds.yml, which asks
+// tools/test-labels.js), so the two never disagree. A pull request
 // with an APK gets all of its builds again, since remaking the pre-release
 // drops every file on it; one without an APK is left as it is, as only
 // Android has this rule. Where test-builds.yml also takes "manual testing"
@@ -18,6 +19,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { flowsFor } = require("./test-labels.js");
 
 const FILE = path.resolve(__dirname, "..", ".github", "workflows", "test-builds.yml");
 
@@ -29,10 +31,15 @@ function flowsOf(yml) {
 }
 
 // [{ number, branch, flows }] for the pull requests with an APK test build.
-function plan(pulls, yml) {
+function plan(pulls, yml, c) {
+  const ours = pulls.filter((p) => p.head.repo && p.head.repo.full_name === p.base.repo.full_name);
+  if (yml.includes("test-labels.js run")) {
+    return ours.map((p) => ({ number: p.number, branch: p.head.ref, flows: flowsFor(p.labels.map((l) => l.name), p.title, c) }))
+      .filter((p) => p.flows.includes("android.yml"));
+  }
   const flows = flowsOf(yml), byTitle = /manual testing/.test(yml);
   if (!flows["android.yml"]) throw new Error("test-builds.yml has no line that runs android.yml");
-  return pulls.filter((p) => p.head.repo && p.head.repo.full_name === p.base.repo.full_name).map((p) => {
+  return ours.map((p) => {
     const labels = p.labels.map((l) => l.name);
     if (byTitle && /manual testing/i.test(p.title)) labels.push("test-android");
     return { number: p.number, branch: p.head.ref, flows: Object.keys(flows).filter((f) => flows[f].some((l) => labels.includes(l))) };

@@ -14,6 +14,15 @@
 //                test-android, with no label
 //   testNote     how to install the test build on Android, in its notes
 //   testNoteDesktop   and on a computer
+//   releaseNote  the end of a release's notes: how to install it
+//   iconBackground, splashBackground, splashBackgroundDark
+//                "#F6F5F2": behind the app icon and the splash; each
+//                defaults to the one before it
+//   phoneBackup  none: the app stays out of Android's Google backup. A list,
+//                even an empty one, turns it on for keel-backup/ (the copy
+//                src/keel/phonebackup.js writes) and these files or folders
+//                of the app's files: ["library.json", "pages"]. Never one
+//                that holds a token or a password
 //
 // What takes code goes in tools/app-build.js, the app's own and optional:
 //
@@ -48,10 +57,17 @@ function config(root = ROOT) {
     testTitle: "",
     testNote: `On Android, install ${file}.apk from this page: it installs over the ${own.name} you have and keeps your data, and the next release installs back over it as long as this branch didn't raise the version.`,
     testNoteDesktop: `${file}-setup.exe is added when it's built (${file}.AppImage only with the label test-linux). It installs over the desktop app you have and keeps its data.`,
+    releaseNote: `**Installing:** open this page on your phone, tap **${file}.apk**, and allow your browser to install apps the first time it asks. Updates install over the top and keep your data.`,
+    iconBackground: "#F6F5F2",
     ...own,
   };
+  c.splashBackground = c.splashBackground || c.iconBackground;
+  c.splashBackgroundDark = c.splashBackgroundDark || c.splashBackground;
   // These two go into shell commands and file names.
   for (const k of ["file", "keyAlias"]) if (!/^[A-Za-z0-9][\w.-]*$/.test(c[k])) throw new Error("keel.config.json: " + k + " isn't plain: " + c[k]);
+  for (const k of ["iconBackground", "splashBackground", "splashBackgroundDark"]) if (!/^#[0-9A-Fa-f]{6}$/.test(c[k])) throw new Error("keel.config.json: " + k + " isn't a colour like #F6F5F2: " + c[k]);
+  // Goes into Android's backup rules; ".." or "." would let the rest in.
+  if (c.phoneBackup !== undefined && (!Array.isArray(c.phoneBackup) || c.phoneBackup.some((p) => typeof p !== "string" || !/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(p)))) throw new Error("keel.config.json: phoneBackup takes files and folders, like [\"library.json\", \"pages\"]");
   if (!Array.isArray(c.test) || c.test.some((p) => !PLATFORMS.includes(p))) throw new Error("keel.config.json: test takes " + PLATFORMS.join(", "));
   return c;
 }
