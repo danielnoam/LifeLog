@@ -72,6 +72,10 @@ async function run(b, width) {
     const p = document.querySelector("#linkPick");
     return !!p && !p.hidden && /Packing/.test(p.textContent);
   }));
+  check("clear of the line being typed, and inside the window" + at, await page.evaluate(() => {
+    const p = document.querySelector("#linkPick"), r = p.getBoundingClientRect(), t = document.querySelector("#nText").getBoundingClientRect();
+    return r.left >= 8 && r.right <= innerWidth - 8 && r.top > t.top && r.bottom <= innerHeight - 8;
+  }));
   await page.keyboard.press("Enter");
   await page.waitForTimeout(150);
   check("Enter writes [[Packing]] and closes the picker" + at, await page.evaluate(() => /\[\[Packing\]\]$/.test(document.querySelector("#nText").value.trimEnd())));

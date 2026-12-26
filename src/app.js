@@ -3475,14 +3475,15 @@
       }
       if (ctxEl.lastChild && ctxEl.lastChild.classList.contains("menu-pop-divider")) ctxEl.lastChild.remove();
     };
-    // Opens down and right of the pointer, flipped where it would run off
-    // the window.
+    // Opens down and right of the pointer in either language, to its left
+    // where it would run off the window. Near the bottom it slides up rather
+    // than flipping above, so a submenu of another height stays put: the
+    // rect reaches the top of the window, which leaves no "above".
     const place = () => {
-      ctxEl.style.left = "0px"; ctxEl.style.top = "0px";
-      const w = ctxEl.offsetWidth, h = ctxEl.offsetHeight, m = 8;
-      const vw = window.innerWidth, vh = window.innerHeight;
-      ctxEl.style.left = Math.max(m, x + w > vw - m ? x - w : x) + "px";
-      ctxEl.style.top = Math.max(m, y + h > vh - m ? Math.max(m, vh - m - h) : y) + "px";
+      ctxEl.style.left = "0px";
+      const flip = x + ctxEl.offsetWidth > window.innerWidth - 8;
+      const rtl = document.documentElement.dir === "rtl";
+      window.Keel.place.menu(ctxEl, { left: x, right: x, top: 0, bottom: y }, { gap: 0, end: flip !== rtl });
     };
     const buttons = () => [...ctxEl.querySelectorAll("button")];
     const focusFirst = () => { const b = buttons()[0]; if (b) b.focus({ preventScroll: true }); };

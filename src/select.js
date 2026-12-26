@@ -90,6 +90,9 @@
     return { sel, root, box, list, items, sheet, active: -1 };
   }
 
+  // Not Keel.place.menu: that never shrinks a list to the room under its
+  // field, so a long one would flip above or cover the field. No phone bars
+  // to clear here either, since a phone gets the sheet.
   function place(o) {
     const r = o.sel.getBoundingClientRect();
     const vw = innerWidth, vh = innerHeight, gap = 4, edge = 8;
