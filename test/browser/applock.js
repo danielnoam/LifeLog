@@ -181,6 +181,20 @@ const v100 = (pin) => ({ ...base, pinSalt: "abcd", pinHash: nodeCrypto.createHas
     await a.ctx.close();
   }
 
+  {
+    const a = await open(v262("4829"));
+    await a.page.evaluate(() => localStorage.setItem("lifelog.lang", "he"));
+    await a.page.reload({ waitUntil: "load" });
+    await a.page.waitForSelector("#lockScreen:not([hidden])");
+    await a.type("4");
+    const at = await a.page.evaluate(() => {
+      const x = (s) => document.querySelector(s).getBoundingClientRect().x;
+      return { dir: document.documentElement.dir, one: x('#lockKeypad [data-key="1"]'), three: x('#lockKeypad [data-key="3"]'), first: x("#lockPinDots .filled"), last: x("#lockPinDots span:last-child") };
+    });
+    check("in Hebrew the keypad still runs 1 2 3 from the left, and the dots fill that way", at.dir === "rtl" && at.one < at.three && at.first < at.last, at);
+    await a.ctx.close();
+  }
+
   await browser.close();
   done(errs);
 })();

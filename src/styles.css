@@ -6001,6 +6001,8 @@ button.tag-pill:hover { border-color: var(--border-strong); color: var(--text); 
 }
 :root[dir="rtl"] .invest-chart { direction: ltr; }
 :root[dir="rtl"] .habit-left-do { direction: ltr; }
+/* A phone keeps its number pad, and the digits typed on it, this way round in Hebrew too. */
+:root[dir="rtl"] :is(.lock-keypad, .lock-pin-dots) { direction: ltr; }
 /* A board is a drawing in x and y: its text is anchored at its left edge in any language, as Excalidraw does. */
 :root[dir="rtl"] :is(.board-text, .board-text-input) { direction: ltr; }
 :root[dir="rtl"] select:not([multiple]) { background-position: 12px calc(50% + 1px), 16px calc(50% + 1px); }
