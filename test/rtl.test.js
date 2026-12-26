@@ -9,9 +9,10 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const { rtl } = require("../tools/keel-checks.js");
 
 const root = path.join(__dirname, "..");
-const css = fs.readFileSync(path.join(root, "src", "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = fs.readFileSync(path.join(root, "src", "styles.css"), "utf8");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 const ALLOWED = [
@@ -24,8 +25,6 @@ const ALLOWED = [
   /\.wheel-pointer\b/,   // symmetric triangle, centred
   /:root\[dir="rtl"\]/,  // the RTL block itself
 ];
-const PHYSICAL = /(?:^|;)\s*((?:margin|padding|border)-(?:left|right)(?:-[a-z]+)?|left|right|text-align)\s*:\s*([^;}]*)/g;
-
 let passed = 0;
 function test(name, fn) {
   try { fn(); passed++; console.log("  ok - " + name); }
@@ -33,18 +32,7 @@ function test(name, fn) {
 }
 
 test("styles.css uses logical sides outside the listed exceptions", () => {
-  const bad = [];
-  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const sel = m[1].trim(), body = m[2];
-    if (ALLOWED.some((re) => re.test(sel))) continue;
-    for (const p of body.matchAll(PHYSICAL)) {
-      const prop = p[1], val = p[2].trim();
-      if (prop === "text-align" && !/^(left|right)\b/.test(val)) continue;
-      if (prop === "left" && /^50%/.test(val)) continue;
-      if ((prop === "left" || prop === "right") && val === "auto") continue;
-      bad.push(sel.split("\n").pop() + " { " + prop + ": " + val + " }");
-    }
-  }
+  const bad = rtl.check(css, { allowed: ALLOWED });
   assert.deepStrictEqual(bad, [], "physical sides in styles.css:\n    " + bad.join("\n    "));
 });
 

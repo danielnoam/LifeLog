@@ -39,50 +39,6 @@
     }, true);
   }
 
-  // ---- files out of the app (0.179.0) ----
-  // A browser saves a file when a page clicks a download link; the app's
-  // WebView ignores such links, so every export in the app did nothing. In
-  // the app the file is written to the app's cache and handed to Android's
-  // share sheet — Drive, Files, email, whatever the phone has. Returns false
-  // when the plugins aren't there (a browser, or an older app), so the caller
-  // falls back to the link.
-  // `base64: true` writes `text` as the bytes it encodes (a PNG) — the
-  // Filesystem plugin takes base64 for binary when no encoding is given.
-  async function saveAndShare(filename, text, opts = {}) {
-    if (desktop) return saveOnDesktop(filename, text, opts);
-    const FS = native && cap.Plugins && cap.Plugins.Filesystem;
-    const SH = native && cap.Plugins && cap.Plugins.Share;
-    if (!FS || !SH) return false;
-    const file = { path: filename, data: text, directory: "CACHE" };
-    if (!opts.base64) file.encoding = "utf8";
-    const { uri } = await FS.writeFile(file);
-    try {
-      await SH.share({ title: filename, files: [uri], dialogTitle: i18n.t("Save or send {file}", { file: filename }) });
-    } catch (e) {
-      // Closing the share sheet is a choice, not a failure.
-      if (!/cancel/i.test(String(e && e.message || e))) throw e;
-    }
-    return true;
-  }
-
-  // On a computer: the system's own Save dialog, then the file. A cancelled
-  // dialog is a choice, so it's still "done" and no link is clicked after it.
-  async function saveOnDesktop(filename, text, opts) {
-    if (!tauri.dialog || !tauri.fs) return false;
-    const ext = (/\.([A-Za-z0-9]+)$/.exec(filename) || [])[1];
-    const where = await tauri.dialog.save({ defaultPath: filename, filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [] });
-    if (!where) return true;
-    if (opts.base64) {
-      const bin = atob(text);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      await tauri.fs.writeFile(where, bytes);
-    } else {
-      await tauri.fs.writeTextFile(where, String(text));
-    }
-    return true;
-  }
-
   // ---- updating the app in place (0.179.0) ----
   // keel's update.js (0.15.0) downloads the APK into the app's cache,
   // reporting progress, and hands it to Android's installer: no browser
@@ -250,7 +206,6 @@
     // A native plugin, or null in a browser or when the build doesn't carry it.
     plugin(name) { return (native && cap.Plugins && cap.Plugins[name]) || null; },
     openOutside,
-    saveAndShare,
     // The Steam proxy to use: the app's own native route, else yours.
     steamProxy,
     get steamDirect() { return !!nativeHttp(); },

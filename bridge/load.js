@@ -51,6 +51,7 @@ function load() {
   const uid = () => "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const backfillUpdatedAt = (item) => item.updatedAt || item.createdAt || "1970-01-01T00:00:00.000Z";
   for (const m of ["LifeLogFinance", "LifeLogJournal", "LifeLogBacklog"]) window[m].init({ uid, backfillUpdatedAt });
+  src("keel/lock.js");
   const App = src("app.js");
   const appSource = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "app.js"), "utf8");
   const version = (/APP_VERSION = "([^"]+)"/.exec(appSource) || [])[1] || "";

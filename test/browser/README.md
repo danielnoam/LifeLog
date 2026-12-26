@@ -42,6 +42,7 @@ because something shipped broken that no unit test could have caught:
 |---|---|
 | `focuskeep` | a sync landing while you type keeps the field focused, the caret where it was and the words typed: Home's scratchpad (kept through the redraw) and a list's add line (a new field) |
 | `syncmissing` | a copy that lost much of what was synced stops the sync and asks (Get them back, Delete everywhere, Not now), a few deletions still sync, and data of a newer format is neither merged nor written over |
+| `applock` | the app lock on keel's `lock.js`: PINs set by older versions still open and are kept so an older version opens them too, wrong ones count however they're typed, Change PIN; a setup link's token out of the address behind the lock, and asked about before it connects |
 | `synctoast` | the offline warning doesn't fire while the status line says "Synced" |
 | `igdbtimes` | IGDB's time-to-beat fills the game-times strip for a Steam game How Long to Beat doesn't know and for an IGDB game; nothing is asked of IGDB without its keys |
 | `pollpeek` | a poll reads lifelog.json only when the folder listing says its sha moved; the error log in Settings → About |

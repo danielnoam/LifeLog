@@ -42,28 +42,13 @@
     return { financeEntries: d.financeEntries, recurringExpenses: d.recurringExpenses, financeCategories: d.financeCategories, projects: d.projects };
   }
 
-  // Every export goes through here. In the Android app a download link does
-  // nothing, so the file goes to Android's share sheet instead (see
-  // LifeLogPlatform.saveAndShare), and on a computer's app the system's Save
-  // dialog; everywhere else it's the ordinary link.
-  // `base64: true` when `text` is a binary file's bytes in base64 (a board's
-  // PNG) rather than text.
+  // Every export goes through here: a download in a browser, the share sheet
+  // in the phone apps, the system's Save dialog in the desktop app
+  // (src/keel/share.js). `base64: true` when `text` is a binary file's bytes
+  // in base64 (a board's PNG) rather than text.
   function download(filename, text, type, opts = {}) {
-    const P = window.LifeLogPlatform;
-    if (P && (P.native || P.desktop)) {
-      P.saveAndShare(filename, text, opts).then((done) => { if (!done) downloadLink(filename, text, type, opts); })
-        .catch((e) => toast(i18n.t("Couldn't export: {error}", { error: e && e.message || e }), true));
-      return;
-    }
-    downloadLink(filename, text, type, opts);
-  }
-  function downloadLink(filename, text, type, opts = {}) {
-    const body = opts.base64 ? Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0)) : text;
-    const blob = new Blob([body], { type });
-    const url = URL.createObjectURL(blob);
-    const a = el("a"); a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
+    window.Keel.share.save(filename, text, { type, base64: opts.base64, dialogTitle: i18n.t("Save or send {file}", { file: filename }) })
+      .catch((e) => toast(i18n.t("Couldn't export: {error}", { error: e && e.message || e }), true));
   }
   // Boards live in their own file (boards.js), so both exports that carry
   // them fetch them first.

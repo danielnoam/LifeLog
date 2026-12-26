@@ -9,9 +9,9 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 
-const css = fs.readFileSync(path.join(__dirname, "..", "src", "styles.css"), "utf8")
-  .replace(/@supports not selector\(::-webkit-scrollbar\)\s*\{[^}]*\}/g, "");
-const bad = [...css.matchAll(/scrollbar-width\s*:\s*([^;}\s]+)/g)].map((m) => m[1]).filter((v) => v !== "none" && v !== "auto");
+const { scrollbars } = require("../tools/keel-checks.js");
+
+const bad = scrollbars.check(fs.readFileSync(path.join(__dirname, "..", "src", "styles.css"), "utf8"));
 try {
   assert.deepStrictEqual(bad, [], "scrollbar-width other than none/auto in styles.css: " + bad.join(", "));
   console.log("  ok - no rule turns the app's scrollbar back into the system's");

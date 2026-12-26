@@ -13,7 +13,7 @@
   "nothing": [
     "bridge/", "native/", "src-tauri/", "proxy/", "tools/", "docs/", "changes/",
     ".claude/", ".github/", "audits/", "assets/",
-    "test/fixtures/", "test/perf/", "test/run-all.js",
+    "test/fixtures/", "test/perf/", "test/run-all.js", "src/keel/mcp.js",
     "package.json", "package-lock.json", "capacitor.config.json", "server.js", "start.cmd",
     "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"
   ],
@@ -64,12 +64,12 @@
       "suites": ["homegcal", "homeinvest", "pinview", "tasks"]
     },
     "imports": {
-      "files": ["src/io.js", "src/skips.js", "src/sync.js", "src/letterboxd.js", "src/stremio.js", "src/connections.js", "src/hardcover.js", "src/waypage.js", "src/trello.js"],
+      "files": ["src/io.js", "src/keel/share.js", "src/skips.js", "src/sync.js", "src/letterboxd.js", "src/stremio.js", "src/connections.js", "src/hardcover.js", "src/waypage.js", "src/trello.js"],
       "suites": ["anilist", "connections", "excalidraw", "gametimes", "gametimesfail", "hardcover", "igdbtimes", "importedit", "importkinds", "importmodes", "importskips", "importreview", "importundo", "letterboxd", "mdimport", "nextseries", "pricealert", "steamowned", "steamwishlist", "stremio", "tabio", "trello", "trelloboards", "trellomove", "v151", "waypage"]
     },
     "settings": {
-      "files": ["src/settings.js", "src/drive.js", "src/keel/drive.js", "src/keel/phonebackup.js", "src/keys.js", "src/testbuilds.js", "src/keel/releases.js", "src/keel/qr.js"],
-      "suites": ["bridgehistory", "datafolder", "datesettings", "drivebackup", "erasedevice", "googlebackup", "desktopkeys", "keyboardsettings", "keystatus", "settingshistory", "settingspanel", "settingsrestore", "syncspace", "tabio", "tabmenu", "windowsapp"]
+      "files": ["src/settings.js", "src/drive.js", "src/keel/drive.js", "src/keel/phonebackup.js", "src/keys.js", "src/testbuilds.js", "src/keel/releases.js", "src/keel/qr.js", "src/keel/lock.js", "src/keel/setuplink.js"],
+      "suites": ["applock", "bridgehistory", "datafolder", "datesettings", "drivebackup", "erasedevice", "googlebackup", "desktopkeys", "keyboardsettings", "keystatus", "settingshistory", "settingspanel", "settingsrestore", "syncspace", "tabio", "tabmenu", "windowsapp"]
     },
     "search": {
       "files": ["src/search.js"],

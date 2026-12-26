@@ -1441,55 +1441,45 @@
     },
 
     // ---- one-link device setup ----
-    // Compact URL fragment carrying the connection (incl. token). Default fields
-    // are omitted so the link/QR stays short; the owner is derived from the token.
-    setupFragment() {
+    // The link that carries this connection, token included, to open at
+    // `base` (src/keel/setuplink.js). Default fields are left out so the
+    // link/QR stays short; the owner is derived from the token.
+    setupLink(base) {
       if (!gh || !gh.token) return null;
-      const p = new URLSearchParams();
-      p.set("t", gh.token);
-      const advanced = (gh.repo && gh.repo !== "lifelog-data");
-      if (advanced) p.set("r", gh.repo);
-      if (gh.path && gh.path !== "lifelog.json") p.set("p", gh.path);
-      if (gh.branch && gh.branch !== "main") p.set("b", gh.branch);
-      if (advanced && gh.owner) p.set("o", gh.owner); // org/non-default repos can't derive owner
-      return p.toString();
+      const advanced = gh.repo && gh.repo !== "lifelog-data"; // org/non-default repos can't derive owner
+      return window.Keel.setupLink.make(base, { token: gh.token,
+        repo: advanced && gh.repo, owner: advanced && gh.owner,
+        path: gh.path !== "lifelog.json" && gh.path, branch: gh.branch !== "main" && gh.branch });
     },
-    // True if a location hash carries a setup payload (new #t= or legacy #setup=).
-    hashHasSetup(hash) {
-      return /[#&](t|setup)=/.test(hash || "");
+    // The connection in a setup link, a scanned code or an address's hash,
+    // for connectSetup; null when there is none.
+    readSetup,
+    // This page's own, when it was opened from one; the token leaves the
+    // address bar first.
+    takeSetupLink() {
+      const hash = location.hash;
+      if (!/^#(.*&)?setup=/.test(hash)) return window.Keel.setupLink.take() || null;
+      history.replaceState(null, "", location.pathname + location.search);
+      return readSetup(hash);
     },
-    // "owner/repo" a setup hash would connect to, for asking before it does;
-    // "your account/lifelog-data" when the link leaves the owner to the
-    // token. null when the hash carries no usable setup.
-    describeSetupHash(hash) {
-      let cfg;
-      try { cfg = parseSetupHash(hash); } catch (e) { return null; }
-      if (!cfg || !cfg.token) return null;
-      return (cfg.owner || i18n.t("your account")) + "/" + (cfg.repo || "lifelog-data");
-    },
-    // Connect from a location hash produced on another device. Returns the
-    // connectGithub result, or null if the hash has no setup payload. Never
-    // creates a new (empty) file — pairing only ever joins a sync target that
-    // already has data; if it doesn't, that's an error, not something to fix
-    // by overwriting it with this device's (likely empty) data.
-    async connectFromHash(hash, currentData) {
-      const cfg = parseSetupHash(hash);
-      if (!cfg) return null;
-      return this.connectGithub(cfg, currentData, false);
-    },
+    // "owner/repo" a setup would connect to, for asking before it does;
+    // "your account/lifelog-data" when the link leaves the owner to the token.
+    describeSetup: (cfg) => (cfg.owner || i18n.t("your account")) + "/" + (cfg.repo || "lifelog-data"),
+    // Connect from another device's setup. Never creates a new (empty) file:
+    // pairing only ever joins a sync target that already has data; if it
+    // doesn't, that's an error, not something to fix by overwriting it with
+    // this device's (likely empty) data.
+    connectSetup(cfg, currentData) { return this.connectGithub(cfg, currentData, false); },
   };
 
-  // The connection a setup hash carries, or null when it has none.
-  function parseSetupHash(hash) {
-    const h = (hash || "").replace(/^#/, "");
-    const legacy = h.match(/(?:^|&)setup=([A-Za-z0-9\-_]+)/);
-    if (legacy) {
+  // Links from before #t= carried the connection as base64 (#setup=).
+  function readSetup(text) {
+    const legacy = /[#&]setup=([A-Za-z0-9\-_]+)/.exec(String(text || ""));
+    if (!legacy) return window.Keel.setupLink.read(text);
+    try {
       const c = JSON.parse(b64urlDecode(legacy[1]));
-      return { owner: c.o, repo: c.r, path: c.p, branch: c.b, token: c.t };
-    }
-    const p = new URLSearchParams(h);
-    if (!p.get("t")) return null;
-    return { owner: p.get("o") || "", repo: p.get("r") || "", path: p.get("p") || "", branch: p.get("b") || "", token: p.get("t") };
+      return c.t ? { owner: c.o || "", repo: c.r || "", path: c.p || "", branch: c.b || "", token: c.t } : null;
+    } catch (e) { return null; }
   }
 
   window.LifeLogStorage = Storage;

@@ -101,11 +101,11 @@ keel.lock.json      (danielnoam/keel): see below
 
 The files listed in `keel.lock.json` (server.js, src/keel/qr.js,
 src/keel/github.js, src/keel/drive.js, src/keel/errlog.js, src/keel/platform.js, src/keel/motion.js, src/keel/i18n.js, src/keel/releases.js,
-src/keel/update.js, src/keel/phonebackup.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/sw-preview.js,
+src/keel/update.js, src/keel/phonebackup.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/lock.js (the PIN's hash, check and wait), src/keel/setuplink.js, src/keel/share.js (every export), src/keel/mcp.js (bridge/mcp.js's protocol), src/keel/sw-preview.js,
 tools/release.js, tools/note.js and tools/cut-release.js (a note, a release), tools/status.js (a PR's checks and builds),
 tools/match-release.js and tools/rebuild-test-builds.js (test builds keep up with releases), the build tools (tools/app-config.js, build-www.js, android-manifest.js, android-version.js, ios-project.js, desktop-files.js,
 sign-apk.sh, sign-ipa.sh, test-build.sh, test-labels.js), tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
-test/keel.test.js, RULES.md, the github-pages skill, and in .github/workflows/ keel-*.yml, test-builds.yml and auto-merge.yml) come from keel. Don't edit
+test/keel.test.js, test/run-all.js, RULES.md, the github-pages skill, and in .github/workflows/ keel-*.yml, test-builds.yml and auto-merge.yml) come from keel. Don't edit
 them here: `test/keel.test.js` fails. Change them in keel, tag a
 release there, then `node tools/keel-sync.js v<version>` in a PR here.
 
