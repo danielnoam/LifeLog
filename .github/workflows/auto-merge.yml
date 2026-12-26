@@ -1,7 +1,9 @@
-# Turns on auto-merge (squash) for Daniel's own PRs, so they merge
-# themselves once Tests pass. Other people's PRs are never touched.
+# keel: turns on auto-merge (squash) for the repo owner's own PRs, so they merge
+# themselves once Tests pass. Other people's PRs are never touched, nor
+# drafts: open unfinished work, or a new look waiting for an OK, as one.
 # Uses AUTOMERGE_TOKEN, not GITHUB_TOKEN: a merge made with GITHUB_TOKEN
-# starts no workflows, so pages.yml and the APK and Windows release builds would never run.
+# starts no workflows, so pages.yml and the release builds would never run.
+# Synced from keel: change it there.
 name: Auto-merge
 
 on:
@@ -12,7 +14,7 @@ permissions: {}
 
 jobs:
   enable:
-    if: github.event.pull_request.user.login == 'danielnoam' && !github.event.pull_request.draft
+    if: github.event.pull_request.user.login == github.repository_owner && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - name: Enable auto-merge

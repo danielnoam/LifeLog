@@ -1,0 +1,195 @@
+# keel: builds the iOS app from the same files as the web copy and the Android
+# app, and attaches it to the release the Android build publishes.
+#
+# With no Apple developer account it can't be signed for real: it makes an
+# ad-hoc-signed .ipa, which AltStore or SideStore sign with your own Apple ID
+# when they install it (and re-sign every 7 days). A public repo's macOS
+# minutes are free.
+#
+# Called by the app's own ios.yml, which says when it runs and grants the
+# permissions. It uses no secret. The app's tests.yml runs first. Synced from
+# keel: change it there.
+name: iOS build
+
+on:
+  workflow_call:
+    inputs:
+      # false: a test build starts at once, beside its pull request's tests.
+      # main's build waits for them whatever this says.
+      test-builds-wait:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Branches: a newer push cancels the older build. Main: every run builds on
+# its own and is never cancelled, or a merge soon after a release kills the
+# release's build before it attaches its files. Here, not in the caller:
+# the same group in both would wait for itself.
+concurrency:
+  group: ios-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # main always builds. Another branch builds when its open pull request's
+  # labels ask for it (tools/test-labels.js), or when run by hand: that build
+  # gets no release key and no pre-release, since only a label makes a test
+  # build.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      build: ${{ steps.g.outputs.build }}
+      test: ${{ steps.g.outputs.test }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/test-labels.js gate ios
+
+  test:
+    needs: gate
+    if: needs.gate.outputs.build == 'true' && (inputs.test-builds-wait || github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
+  ipa:
+    needs: [gate, test]
+    if: >-
+      !cancelled() && needs.gate.outputs.build == 'true' &&
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && !inputs.test-builds-wait && github.ref != 'refs/heads/main'))
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: The app's names
+        shell: bash
+        run: echo "APP=$(node tools/app-config.js file)" >> "$GITHUB_ENV"
+
+      # A test build gets the latest release's version, so it installs over it
+      # (tools/match-release.js). On this checkout only.
+      - name: Match the release's version
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ -n "$TAG" ]; then node tools/match-release.js "$TAG"; else echo "No release yet"; fi
+
+      - name: Bundle the web app
+        run: node tools/build-www.js
+
+      - name: What the app fetches first
+        shell: bash
+        run: |
+          CMD="$(node tools/app-config.js steps.iosSetup)"
+          eval "$CMD"
+
+      # CocoaPods rather than Swift Package Manager: a plugin that ships only
+      # as pods (ML Kit's QR scanner) needs no change. `cap add` runs pod
+      # install before ios-project.js can raise the Podfile to the iOS version
+      # such a plugin needs, so that install may fail as long as the project
+      # was written; `cap sync` below installs again on the raised Podfile.
+      - name: Generate the iOS project
+        run: |
+          npx cap add ios --packagemanager CocoaPods || test -f ios/App/Podfile
+          node tools/ios-project.js
+
+      - name: The app's own part of the project
+        shell: bash
+        run: |
+          CMD="$(node tools/app-config.js steps.iosProject)"
+          eval "$CMD"
+
+      - name: Icon and splash
+        run: |
+          ask() { node tools/app-config.js "$1"; }
+          npx --yes @capacitor/assets@3.0.5 generate --ios \
+            --iconBackgroundColor "$(ask iconBackground)" --iconBackgroundColorDark "$(ask iconBackground)" \
+            --splashBackgroundColor "$(ask splashBackground)" --splashBackgroundColorDark "$(ask splashBackgroundDark)"
+
+      - name: Version
+        id: v
+        run: echo "version=$(node -p "require('./tools/build-www').appVersion()")" >> "$GITHUB_OUTPUT"
+
+      - run: npx cap sync ios
+
+      # The log's tail is where xcodebuild says what failed. `shell: bash` is
+      # what runs with pipefail, so a failed build fails the step.
+      - name: Build
+        working-directory: ios/App
+        shell: bash
+        run: >-
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release
+          -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | tail -80
+
+      # The tail can miss the compiler's own words; these are them.
+      - name: Build errors
+        if: failure()
+        run: grep -sE "error:|fatal error|Undefined symbol" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -60 || true
+
+      # An .ipa is a zip of Payload/<name>.app, signed ad hoc (no identity,
+      # just a signature), which AltStore and SideStore sign for real when
+      # they install it.
+      - name: Package
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          bash tools/sign-ipa.sh Payload/App.app
+          zip -qry "$APP.ipa" Payload
+          ls -lh "$APP.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP }}-${{ steps.v.outputs.version }}-ios-unsigned
+          path: ${{ env.APP }}.ipa
+
+      # The Android workflow creates the release; this waits for it rather than
+      # racing it, since whichever created it first would leave the other's
+      # "already released" check skipping its own upload.
+      - name: Attach to the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          for i in $(seq 1 40); do
+            if gh release view "app-v$V" >/dev/null 2>&1; then
+              gh release upload "app-v$V" "$APP.ipa" --clobber
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "No app-v$V release after 20 minutes (did the Android build publish one?)"; exit 1
+
+      # A branch whose pull request is labelled test or test-ios: the IPA
+      # joins the test-<branch> pre-release the Android workflow made at this
+      # commit, or makes it when the label is test-ios alone.
+      - name: Attach to the test build
+        if: github.ref != 'refs/heads/main' && needs.gate.outputs.test == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: bash tools/test-build.sh attach "$APP.ipa"

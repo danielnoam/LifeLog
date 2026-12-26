@@ -1,39 +1,45 @@
-# Test builds follow labels on a pull request (2026-11-02, from Waypage):
-# `test` for the APK and the Windows app (2026-11-04: the default set, with
-# the web copy), `test-android` or `test-desktop` for one, sooner, and
-# `test-ios` or `test-linux` only when those are asked for.
+# keel: test builds follow labels on a pull request. `test` builds what
+# keel.config.json's test lists; test-android, test-ios, test-desktop and
+# test-linux build one (tools/test-labels.js).
 # Adding one builds the branch (android.yml and/or ios.yml run on it, and
 # tools/test-build.sh publishes the pre-release test-<branch>); taking it
 # off, closing the pull request or deleting the branch removes it. A fork's
 # pull request has a read-only token here, and never gets a test build.
+# Synced from keel: change it there.
 name: Test builds
 
 on:
   delete:
   pull_request:
-    types: [closed, labeled, unlabeled]
+    types: [opened, reopened, closed, labeled, unlabeled]
 
-permissions:
-  contents: write
-  actions: write
+permissions: {}
 
 jobs:
   build:
-    if: github.event_name == 'pull_request' && github.event.action == 'labeled' && startsWith(github.event.label.name, 'test')
+    if: github.event_name == 'pull_request' && ((github.event.action == 'labeled' && startsWith(github.event.label.name, 'test')) || github.event.action == 'opened' || github.event.action == 'reopened') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           LABEL: ${{ github.event.label.name }}
-        run: |
-          case "$LABEL" in test|test-android) gh workflow run android.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY" ;; esac
-          case "$LABEL" in test-ios) gh workflow run ios.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY" ;; esac
-          case "$LABEL" in test|test-desktop|test-linux) gh workflow run desktop.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY" ;; esac
+          # Read only when the pull request opens: keel.config.json's testTitle.
+          TITLE: ${{ github.event.action != 'labeled' && github.event.pull_request.title || '' }}
+        run: node tools/test-labels.js run "$LABEL" "$TITLE"
 
   remove:
     if: (github.event_name == 'pull_request' && (github.event.action == 'closed' || (github.event.action == 'unlabeled' && startsWith(github.event.label.name, 'test')))) || github.event.ref_type == 'branch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}

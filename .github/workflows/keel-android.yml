@@ -1,0 +1,239 @@
+# keel: builds the Android app from the files the web copy serves, and
+# publishes it as a release when APP_VERSION is new. The app is bundled rather
+# than loaded from Pages, so it works offline from the first launch and a bad
+# deploy can't break the installed app.
+#
+# Called by the app's own android.yml, which says when it runs, grants the
+# permissions and passes the secrets on (secrets: inherit):
+# ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD. The app's tests.yml runs
+# first. Names, colours and the release's note come from keel.config.json
+# (tools/app-config.js). Synced from keel: change it there.
+name: Android build
+
+on:
+  workflow_call:
+    inputs:
+      # false: a test build starts at once, beside its pull request's tests.
+      # main's build waits for them whatever this says.
+      test-builds-wait:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Branches: a newer push cancels the older build. Main: every run builds on
+# its own and is never cancelled, or a merge soon after a release kills the
+# release's build before it attaches its files. Here, not in the caller:
+# the same group in both would wait for itself.
+concurrency:
+  group: android-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # main always builds. Another branch builds when its open pull request's
+  # labels ask for it (tools/test-labels.js), or when run by hand: that build
+  # gets no release key and no pre-release, since only a label makes a test
+  # build.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      build: ${{ steps.g.outputs.build }}
+      test: ${{ steps.g.outputs.test }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/test-labels.js gate android
+
+  test:
+    needs: gate
+    if: needs.gate.outputs.build == 'true' && (inputs.test-builds-wait || github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
+  apk:
+    needs: [gate, test]
+    if: >-
+      !cancelled() && needs.gate.outputs.build == 'true' &&
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && !inputs.test-builds-wait && github.ref != 'refs/heads/main'))
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    outputs:
+      rebuild: ${{ steps.release.outputs.rebuild }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # No Android setup step: ubuntu-latest ships the SDK (ANDROID_HOME) with
+      # its licences accepted, and Gradle fetches any platform it lacks.
+      # android-actions/setup-android@v3 tried to install the long-removed
+      # "tools" package and failed before anything else ran.
+      - name: Check the Android SDK
+        run: |
+          test -n "$ANDROID_HOME" && test -d "$ANDROID_HOME/build-tools"
+          ls "$ANDROID_HOME/build-tools" | sort -V | tail -3
+
+      - run: npm ci
+
+      - name: The app's names
+        shell: bash
+        run: echo "APP=$(node tools/app-config.js file)" >> "$GITHUB_ENV"
+
+      # A test build gets the latest release's version, so it installs over it
+      # (tools/match-release.js). On this checkout only.
+      - name: Match the release's version
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ -n "$TAG" ]; then node tools/match-release.js "$TAG"; else echo "No release yet"; fi
+
+      - name: Bundle the web app
+        run: node tools/build-www.js
+
+      - name: Generate the Android project
+        run: |
+          npx cap add android
+          node tools/android-manifest.js
+
+      - name: The app's own part of the project
+        shell: bash
+        run: |
+          CMD="$(node tools/app-config.js steps.androidProject)"
+          eval "$CMD"
+
+      - name: Icon and splash
+        run: |
+          ask() { node tools/app-config.js "$1"; }
+          npx --yes @capacitor/assets@3.0.5 generate --android \
+            --iconBackgroundColor "$(ask iconBackground)" --iconBackgroundColorDark "$(ask iconBackground)" \
+            --splashBackgroundColor "$(ask splashBackground)" --splashBackgroundColorDark "$(ask splashBackgroundDark)"
+
+      - name: Stamp the version
+        id: v
+        run: |
+          node tools/android-version.js
+          echo "version=$(node -p "require('./tools/build-www').appVersion()")" >> "$GITHUB_OUTPUT"
+
+      - run: npx cap sync android
+
+      - name: The app's own native tests
+        shell: bash
+        run: |
+          CMD="$(node tools/app-config.js steps.androidTest)"
+          eval "$CMD"
+
+      - name: Build
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Sign
+        id: sign
+        # The release key signs main and a pull request labelled for a test
+        # build, which has to install over the released app to be tried.
+        # Nothing else gets it: an APK signed with the real key installs
+        # over everyone's app. Only people with write access can push a
+        # branch or add a label, and a fork's pull request never sees the
+        # repo's secrets.
+        env:
+          KEYSTORE_B64: ${{ (github.ref == 'refs/heads/main' || needs.gate.outputs.test == 'true') && secrets.ANDROID_KEYSTORE_B64 || '' }}
+          KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' || needs.gate.outputs.test == 'true') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: bash tools/sign-apk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          # Both branches non-empty: `cond && '' || 'x'` is always 'x' in an
+          # Actions expression, because '' is falsy.
+          name: ${{ env.APP }}-${{ steps.v.outputs.version }}${{ steps.sign.outputs.signed == 'true' && '-release-key' || '-throwaway-key' }}
+          path: ${{ env.APP }}.apk
+
+      # Every build of main with the real key is the unreleased channel's:
+      # an artifact the Pages deploy serves from unreleased/ (never the
+      # Releases page). Same version as the last release, so it installs
+      # over it and the next release installs over it.
+      - name: Note the unreleased build
+        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
+        run: node tools/unreleased.js note android "$APP.apk" > unreleased-android.json
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
+        with:
+          name: unreleased-android
+          path: |
+            ${{ env.APP }}.apk
+            unreleased-android.json
+
+      # Only from main, only with the real key, and only once per version: the
+      # app looks for releases/latest/download/<file>.apk, and each one has
+      # to install over the last.
+      - name: Publish the release
+        id: release
+        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "app-v$V" >/dev/null 2>&1; then
+            echo "app-v$V is already released"; exit 0
+          fi
+          awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          printf '\n---\n%s\n' "$(node tools/app-config.js releaseNote)" >> notes.md
+          FILES=("$APP.apk")
+          if [ "$(node tools/app-config.js perCpuApks)" = true ]; then FILES+=("$APP"-*.apk); fi
+          gh release create "app-v$V" "${FILES[@]}" --target "$GITHUB_SHA" --title "$(node tools/app-config.js name) $V" --notes-file notes.md
+          # A minor or major release (x.y.0) has the test builds built again.
+          case "$V" in *.0) echo rebuild=true >> "$GITHUB_OUTPUT" ;; esac
+
+      # A branch whose pull request is labelled test or test-android: the APK
+      # goes on the pre-release test-<branch>, remade on every push. Never
+      # "latest", so the app's updater never offers it.
+      - name: Publish the test build
+        if: github.ref != 'refs/heads/main' && needs.gate.outputs.test == 'true' && steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: bash tools/test-build.sh create "$APP.apk"
+
+  # The release has a higher version than every test build, so Android would
+  # refuse them on a phone that updated: they're built again after a minor or
+  # major one. After a patch, a push or the label put on again does it. Its
+  # own job, so nothing here can hold a release back, and here because a
+  # release made with GITHUB_TOKEN starts no workflow.
+  test-builds:
+    needs: apk
+    if: needs.apk.outputs.rebuild == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/rebuild-test-builds.js

@@ -81,7 +81,7 @@ src-tauri/          the Windows and Linux app's shell (Tauri)
 bridge/             the AI bridge: MCP server, command line, data guide
 proxy/              optional Cloudflare Worker: CORS proxy for Steam
 tools/              app-build.js (what LifeLog adds to its builds), keel's build and
-                    release tools, and readme-shots.js
+                    release tools, sign-portable.sh and readme-shots.js
 docs/screenshots/   the README's screenshots
 test/               zero-dependency tests: node test/run-all.js
 server.js, start.cmd tiny static server
@@ -104,13 +104,14 @@ src/keel/github.js, src/keel/drive.js, src/keel/errlog.js, src/keel/platform.js,
 src/keel/update.js, src/keel/phonebackup.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/sw-preview.js,
 tools/release.js, tools/note.js and tools/cut-release.js (a note, a release), tools/status.js (a PR's checks and builds),
 tools/match-release.js and tools/rebuild-test-builds.js (test builds keep up with releases), the build tools (tools/app-config.js, build-www.js, android-manifest.js, android-version.js, ios-project.js, desktop-files.js,
-sign-apk.sh, test-build.sh, test-labels.js), tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
-test/keel.test.js, RULES.md, the github-pages skill) come from keel. Don't edit
+sign-apk.sh, sign-ipa.sh, test-build.sh, test-labels.js), tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
+test/keel.test.js, RULES.md, the github-pages skill, and in .github/workflows/ keel-*.yml, test-builds.yml and auto-merge.yml) come from keel. Don't edit
 them here: `test/keel.test.js` fails. Change them in keel, tag a
 release there, then `node tools/keel-sync.js v<version>` in a PR here.
 
 What's LifeLog's own in a build is in two files keel reads and never
-writes: `keel.config.json` (names and plain switches) and
+writes: `keel.config.json` (names, plain switches, and the commands and
+entitlements LifeLog adds to the build workflows) and
 `tools/app-build.js` (manifest entries, Info.plist keys, the desktop
 copy's one script file, the portable Windows app).
 

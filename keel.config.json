@@ -1,6 +1,21 @@
 {
   "name": "LifeLog",
+  "use": ["workflows"],
   "phoneBackup": [],
   "testNote": "On Android, install LifeLog.apk from this page: it installs over the LifeLog you have and keeps your data, and the next release installs back over it as long as this branch didn't raise the version. **It syncs with your real data**, so Settings → History → Undo is how to take back anything it gets wrong.",
-  "testNoteDesktop": "LifeLog-portable.zip is added when it's built (LifeLog.AppImage only with the label test-linux). On Windows, put the zip's LifeLog.exe over the one in your LifeLog folder; the data beside it stays."
+  "testNoteDesktop": "LifeLog-portable.zip is added when it's built (LifeLog.AppImage only with the label test-linux). On Windows, put the zip's LifeLog.exe over the one in your LifeLog folder; the data beside it stays.",
+  "releaseNote": "**Installing:** open this page on your phone, tap **LifeLog.apk**, and allow your browser to install apps the first time it asks. Updates install over the top and keep your data.\n\n**iPhone:** **LifeLog.ipa** is added here only when an iOS build is run. It's unsigned: install it with AltStore or SideStore, which sign it with your own Apple ID.\n\n**Windows:** **LifeLog-portable.zip** is added here a few minutes later (**LifeLog.AppImage** and LifeLog.deb only when a Linux build is run). Unzip it anywhere and open LifeLog.exe; nothing installs, and the data stays in the folder beside it. Windows may warn that it doesn't know the publisher: choose More info, then Run anyway. (LifeLog.exe and LifeLog-setup.exe are for the app's own updater.)",
+  "unreleasedWindows": "LifeLog-portable.zip",
+  "iconBackground": "#11141a",
+  "steps": {
+    "androidTest": "cd android && ./gradlew :lifelog-widgets:testDebugUnitTest --no-daemon",
+    "iosProject": "ruby -e 'require \"xcodeproj\"' 2>/dev/null || gem install --user-install --no-document xcodeproj; ruby tools/ios-widgets.rb",
+    "desktopFiles": "bash tools/sign-portable.sh",
+    "pages": "node tools/unreleased-update.js fetch unreleased"
+  },
+  "iosEntitlements": {
+    "App": "native/widgets/ios/App.entitlements",
+    "LifeLogWidgets": "native/widgets/ios/Extension/LifeLogWidgets.entitlements",
+    "LifeLogShare": "native/widgets/ios/Share/LifeLogShare.entitlements"
+  }
 }

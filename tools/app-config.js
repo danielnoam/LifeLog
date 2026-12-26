@@ -1,6 +1,8 @@
 // keel: what the build tools ask about the app they're in.
 //
-//   node tools/app-config.js <key>    one value, for the shell tools
+//   node tools/app-config.js <key>          one value, for the shell tools
+//   node tools/app-config.js steps.<step>   one of a group's, empty when
+//                                           the app has none
 //
 // keel.config.json holds the plain values; all but the name have a default:
 //
@@ -15,6 +17,19 @@
 //   testNote     how to install the test build on Android, in its notes
 //   testNoteDesktop   and on a computer
 //   releaseNote  the end of a release's notes: how to install it
+//   unreleasedWindows  "TrailNotes-setup.exe": the file of the desktop build
+//                that the unreleased channel serves
+//   iosEntitlements  {}: the entitlements file each part of the iOS app is
+//                signed with (tools/sign-ipa.sh): { "App": "native/App.entitlements",
+//                "TrailNotesWidgets": ... }, an extension by its .appex name
+//   steps        {}: shell commands of the app's own in the shared
+//                workflows, run with bash from the repo's root:
+//                  androidProject  the Android project is made and patched
+//                  androidTest     just before Gradle builds the APK
+//                  iosSetup        before the iOS project is made
+//                  iosProject      the iOS project is made and patched
+//                  desktopFiles    the desktop files are in out/
+//                  pages           the site's unreleased/ is filled
 //   iconBackground, splashBackground, splashBackgroundDark
 //                "#F6F5F2": behind the app icon and the splash; each
 //                defaults to the one before it
@@ -40,6 +55,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 const PLATFORMS = ["android", "ios", "desktop"];
+const STEPS = ["androidProject", "androidTest", "iosSetup", "iosProject", "desktopFiles", "pages"];
 
 const words = (name) => String(name).trim().split(/[^A-Za-z0-9]+/).filter(Boolean);
 const slugOf = (name) => words(name).join("-").toLowerCase();
@@ -58,17 +74,21 @@ function config(root = ROOT) {
     testNote: `On Android, install ${file}.apk from this page: it installs over the ${own.name} you have and keeps your data, and the next release installs back over it as long as this branch didn't raise the version.`,
     testNoteDesktop: `${file}-setup.exe is added when it's built (${file}.AppImage only with the label test-linux). It installs over the desktop app you have and keeps its data.`,
     releaseNote: `**Installing:** open this page on your phone, tap **${file}.apk**, and allow your browser to install apps the first time it asks. Updates install over the top and keep your data.`,
+    unreleasedWindows: `${file}-setup.exe`,
+    iosEntitlements: {},
+    steps: {},
     iconBackground: "#F6F5F2",
     ...own,
   };
   c.splashBackground = c.splashBackground || c.iconBackground;
   c.splashBackgroundDark = c.splashBackgroundDark || c.splashBackground;
-  // These two go into shell commands and file names.
-  for (const k of ["file", "keyAlias"]) if (!/^[A-Za-z0-9][\w.-]*$/.test(c[k])) throw new Error("keel.config.json: " + k + " isn't plain: " + c[k]);
+  // These go into shell commands and file names.
+  for (const k of ["file", "keyAlias", "unreleasedWindows"]) if (!/^[A-Za-z0-9][\w.-]*$/.test(c[k])) throw new Error("keel.config.json: " + k + " isn't plain: " + c[k]);
   for (const k of ["iconBackground", "splashBackground", "splashBackgroundDark"]) if (!/^#[0-9A-Fa-f]{6}$/.test(c[k])) throw new Error("keel.config.json: " + k + " isn't a colour like #F6F5F2: " + c[k]);
   // Goes into Android's backup rules; ".." or "." would let the rest in.
   if (c.phoneBackup !== undefined && (!Array.isArray(c.phoneBackup) || c.phoneBackup.some((p) => typeof p !== "string" || !/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(p)))) throw new Error("keel.config.json: phoneBackup takes files and folders, like [\"library.json\", \"pages\"]");
   if (!Array.isArray(c.test) || c.test.some((p) => !PLATFORMS.includes(p))) throw new Error("keel.config.json: test takes " + PLATFORMS.join(", "));
+  for (const k of Object.keys(c.steps)) if (!STEPS.includes(k) || typeof c.steps[k] !== "string") throw new Error("keel.config.json: steps takes a command for " + STEPS.join(", ") + ", not " + k);
   return c;
 }
 
@@ -79,9 +99,10 @@ function appBuild(root = ROOT) {
 
 if (require.main === module) {
   try {
-    const key = process.argv[2], c = config();
+    const [key, part] = String(process.argv[2]).split("."), c = config();
     if (!(key in c)) throw new Error("no such setting: " + key);
-    console.log(Array.isArray(c[key]) ? c[key].join(" ") : String(c[key]));
+    const v = part === undefined ? c[key] : c[key][part] || "";
+    console.log(Array.isArray(v) ? v.join(" ") : typeof v === "object" ? Object.keys(v).join("\n") : String(v));
   } catch (e) { console.error(e.message); process.exit(1); }
 }
 module.exports = { config, appBuild, slugOf, fileOf };

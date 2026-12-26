@@ -421,8 +421,9 @@ test("the share extension (0.250.0) hands over through the same group and the sa
   assert.ok(vc.includes('"lifelog://action/share"') && vc.includes("LLShare.save("), "it wakes the app and leaves the share for the plugin");
   assert.ok(swift.includes("enum LLShare") && swift.includes('"share?"'), "the plugin hands it over as the share action");
   // Both extensions are signed into the .ipa, and the Ruby script knows both.
-  const yml = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ios.yml"), "utf8");
-  assert.ok(yml.includes("LifeLogShare.appex") && yml.includes("Share/LifeLogShare.entitlements"), "the workflow signs the share extension");
+  const signed = require("../tools/app-config.js").config().iosEntitlements;
+  assert.deepStrictEqual(Object.keys(signed).sort(), ["App", "LifeLogShare", "LifeLogWidgets"], "tools/sign-ipa.sh signs all three");
+  for (const f of Object.values(signed)) assert.ok(fs.readFileSync(path.join(__dirname, "..", f), "utf8").includes(group), f + " has the App Group");
   const rb = fs.readFileSync(path.join(__dirname, "..", "tools", "ios-widgets.rb"), "utf8");
   assert.ok(rb.includes("Share/ShareViewController.swift") && rb.includes("io.github.danielnoam.lifelog.share"), "the project gains the target");
 });
