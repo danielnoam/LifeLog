@@ -16,7 +16,7 @@
     setSyncing, refreshStorageStatus, versionBehind, APP_VERSION, schedulePoll,
     saveVisualSettings, savePrivacySettings, attachSwipe,
     applyMonthLayout, applyFont, applyTheme, applyForceLayout, applyMotion,
-    prefersReducedMotion, biometricState, hashPin, randomHex, registerBiometric,
+    prefersReducedMotion, biometricState, pinLock, registerBiometric,
     applyPrivacyScreen, widgetsChanged,
     isMobileLayout, switchToView,
     updateSteamRetryUnresolvedButton, updateSteamBackfillRawgButton,
@@ -30,7 +30,7 @@
       setSyncing, refreshStorageStatus, schedulePoll, versionBehind, APP_VERSION,
       saveVisualSettings, savePrivacySettings, attachSwipe,
       applyMonthLayout, applyFont, applyTheme, applyForceLayout, applyMotion,
-      prefersReducedMotion, biometricState, hashPin, randomHex, registerBiometric,
+      prefersReducedMotion, biometricState, pinLock, registerBiometric,
       applyPrivacyScreen, widgetsChanged,
       isMobileLayout, switchToView,
       viewToggles, settleDisabled,
@@ -69,13 +69,12 @@
       info.textContent = i18n.t("Connected: {repo} ({path} on {branch}), auto-syncing.", { repo: gi.owner + "/" + gi.repo, path: gi.path, branch: gi.branch });
       conn.textContent = i18n.t("Update connection");
       disc.hidden = false;
-      const frag = Storage.setupFragment();
-      if (frag) {
+      const webUrl = window.LifeLogPlatform && window.LifeLogPlatform.webUrl();
+      const link = Storage.setupLink(webUrl || location.origin + location.pathname);
+      if (link) {
         // Inside the Android app this page lives at https://localhost, which
         // another device can't open — the link points at the web copy the
         // app was built from instead.
-        const webUrl = window.LifeLogPlatform && window.LifeLogPlatform.webUrl();
-        const link = (webUrl || location.origin + location.pathname) + "#" + frag;
         $("#ghSetupLink").value = link;
         // warn when the current URL isn't reachable from a phone
         const localOnly = !webUrl && (location.protocol === "file:" || /^(localhost$|127\.|0\.0\.0\.0$|\[::1\]$)/.test(location.hostname));
@@ -1970,8 +1969,8 @@
     // browser, which is fine for joining in a browser and no use at all for
     // the Android app — it has no address bar to open one in. The token box
     // is where people already paste things, so it takes either.
-    if (Storage.hashHasSetup(token)) return connectGithubFrom(() =>
-      Storage.connectFromHash(token.slice(token.indexOf("#")), state.data), { join: true });
+    const setup = Storage.readSetup(token);
+    if (setup) return connectGithubFrom(() => Storage.connectSetup(setup, state.data), { join: true });
     // Repo is optional (Advanced); blank → owner derived from token, repo = lifelog-data.
     let owner = "", repo = "";
     const repoRaw = $("#ghRepo").value.trim();
@@ -2065,7 +2064,7 @@
       return;
     }
     if (!text) return;
-    if (!Storage.hashHasSetup(text)) {
+    if (!Storage.readSetup(text)) {
       toast(i18n.t("That QR code isn't a LifeLog setup link — use the one in Settings on a connected device"), true);
       return;
     }
@@ -2441,12 +2440,7 @@
       const a = $("#newPin").value, b = $("#confirmPin").value;
       if (!/^\d{4,8}$/.test(a)) { toast(i18n.t("PIN must be 4–8 digits"), true); return; }
       if (a !== b) { toast(i18n.t("PINs don't match"), true); return; }
-      const salt = randomHex(16);
-      state.privacy.pinSalt = salt;
-      state.privacy.pinKdf = "pbkdf2";
-      state.privacy.pinHash = await hashPin(a, salt);
-      state.privacy.fails = 0; state.privacy.lockedUntil = 0;
-      savePrivacySettings();
+      await pinLock.set(a);
       hidePinForm();
       refreshPrivacyUI();
       toast(i18n.t("PIN set"));
@@ -2458,6 +2452,7 @@
         : i18n.t("Remove the PIN from this device?");
       if (!confirm(msg)) return;
       state.privacy.pinHash = null; state.privacy.pinSalt = null; state.privacy.pinKdf = null;
+      state.privacy.pinIter = null; state.privacy.pinLen = null;
       if (alsoBio) state.privacy.credentialId = null;
       state.privacy.enabled = false;
       savePrivacySettings();

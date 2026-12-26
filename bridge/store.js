@@ -23,7 +23,7 @@ const path = require("path");
 
 class SetupError extends Error {}
 
-// The app's setup link, from Storage.setupFragment(): #t=token&r=&p=&b=&o=,
+// The app's setup link, from Storage.setupLink(): #t=token&r=&p=&b=&o=,
 // or the older #setup=<base64url JSON>. Only the fragment matters.
 function parseSetupLink(link) {
   const h = String(link || "").trim().replace(/^[^#]*#/, "");

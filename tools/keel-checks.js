@@ -63,6 +63,20 @@
 //   unused.classes(css, used, { built: ["theme-"] }) // → ["old-row", ...]
 //   unused.functions(ownFiles, used, { skip: ["card1"] }) // → [{ file, line, name }]
 //   unused.twice(ownFiles, { only: ["pad", "addDays"] }) // → [{ name, files }]
+//
+// rtl: left and right in an app's CSS, which don't turn round with
+// dir="rtl" (margin-left, right: 0, text-align: left). `allowed` are the
+// selectors that mean it: placed by JS, a chart, the rtl block itself.
+// left: 50% (centring), left or right: auto, and a rule that sets both
+// to the same value pass.
+//
+//   rtl.check(css, { allowed: [/\.chart\b/] }) // → [".row { margin-left: 8px }", ...]
+//
+// scrollbars: a scrollbar-width other than none or auto, which in Chromium
+// drops the ::-webkit-scrollbar rules and brings the system's bar back.
+// Inside @supports not selector(::-webkit-scrollbar) it's fine.
+//
+//   scrollbars.check(css) // → ["thin", ...]
 const fs = require("fs");
 const vm = require("vm");
 
@@ -360,6 +374,33 @@ function unusedTwice(files, { only } = {}) {
   return [...where].filter(([, f]) => f.size > 1).map(([name, f]) => ({ name, files: [...f] }));
 }
 
+// ---- rtl ----
+
+const PHYSICAL = /(?:^|;)\s*((?:margin|padding|border)-(?:left|right)(?:-[a-z]+)?|left|right|text-align)\s*:\s*([^;}]*)/g;
+function rtlCheck(css, { allowed = [] } = {}) {
+  const bad = [];
+  for (const [, head, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = head.trim();
+    if (allowed.some((re) => re.test(sel))) continue;
+    const side = (p) => (new RegExp("(?:^|;)\\s*" + p + "\\s*:\\s*([^;]*)").exec(body) || [])[1];
+    const both = side("left") !== undefined && side("left").trim() === (side("right") || "").trim();
+    for (const [, prop, value] of body.matchAll(PHYSICAL)) {
+      const val = value.trim();
+      if (both && (prop === "left" || prop === "right")) continue;
+      if (prop === "text-align" ? !/^(left|right)\b/.test(val) : val === "auto" || (prop === "left" && /^50%/.test(val))) continue;
+      bad.push(sel.split("\n").pop().trim() + " { " + prop + ": " + val + " }");
+    }
+  }
+  return bad;
+}
+
+// ---- scrollbars ----
+
+function scrollbarsCheck(css) {
+  const own = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@supports not selector\(::-webkit-scrollbar\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+  return [...own.matchAll(/scrollbar-width\s*:\s*([^;}\s]+)/g)].map((m) => m[1]).filter((v) => v !== "none" && v !== "auto");
+}
+
 module.exports = {
   contrast: { themes, block, resolve, parse, ratio, check },
   csp: { policyOf, check: cspCheck },
@@ -367,4 +408,6 @@ module.exports = {
   motion: { check: motionCheck },
   waits: { find: waitsFind },
   unused: { classes: unusedClasses, functions: unusedFunctions, twice: unusedTwice },
+  rtl: { check: rtlCheck },
+  scrollbars: { check: scrollbarsCheck },
 };

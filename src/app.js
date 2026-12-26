@@ -164,20 +164,21 @@
   const PRIVACY_KEY = "lifelog-privacy-v1";
   // App lock: gates opening the app on this device. Local-only, never synced
   // (a PIN/credential set up on one device wouldn't make sense on another).
-  // A PIN is always the base requirement; pinHash/pinSalt: SHA-256 of
+  // A PIN is always the base requirement; pinHash/pinSalt: a hash of
   // salt+PIN, so the PIN itself is never stored. credentialId (base64
   // WebAuthn credential id) is an optional addition on top of the PIN, never
   // a replacement for it, so the PIN is always available as a fallback.
   // graceMinutes/lastUnlockAt: if set, a refresh within graceMinutes of the
   // last successful unlock skips the prompt instead of asking again.
   // Since 0.262.0: pinKdf says how pinHash was made ("pbkdf2", or null for
-  // the old single SHA-256, which is upgraded on the next right PIN);
+  // the old single SHA-256, which is upgraded on the next right PIN), with
+  // pinIter its rounds and pinLen its length;
   // relockMinutes asks again after the app was put away that long (-1:
   // never); fails/lockedUntil are the wrong-guess backoff; bioOnOpen pops
   // the fingerprint / Face ID sheet on open rather than on tap;
   // privacyScreen blanks the app in the app switcher (the phones only);
   // hideWidgets keeps notes and to-dos out of the widgets while locked.
-  const DEFAULT_PRIVACY = { enabled: false, pinHash: null, pinSalt: null, pinKdf: null, credentialId: null, graceMinutes: 0, lastUnlockAt: 0,
+  const DEFAULT_PRIVACY = { enabled: false, pinHash: null, pinSalt: null, pinKdf: null, pinIter: null, pinLen: null, credentialId: null, graceMinutes: 0, lastUnlockAt: 0,
     relockMinutes: 5, fails: 0, lockedUntil: 0, bioOnOpen: true, privacyScreen: false, hideWidgets: false };
   const APP_VERSION = "0.331.0"; // bump with each shipped change so it's visible in Settings
 
@@ -340,49 +341,30 @@
   }
 
   // ---------- app lock: PIN hashing + WebAuthn biometric ----------
-  function randomHex(nBytes) {
-    const arr = new Uint8Array(nBytes);
-    crypto.getRandomValues(arr);
-    return [...arr].map((b) => b.toString(16).padStart(2, "0")).join("");
-  }
-  // A PIN is 4 to 8 digits, so every hash of it is guessable offline; the
-  // question is only how fast. One SHA-256 (the hash until 0.262.0) put the
-  // whole space within seconds on a laptop. PBKDF2 at this count costs a
-  // phone a fraction of a second per guess and a laptop core a day or two
-  // for the whole space, which is what a numeric PIN can honestly offer. No
-  // dependency: Web Crypto has PBKDF2.
-  const PIN_KDF = "pbkdf2";
+  // The PIN's hash, its check and the wait after wrong ones are keel's
+  // (src/keel/lock.js); this is where the record is kept, under the names it
+  // has had since before keel. 150,000 rounds, not keel's own count: a
+  // version from before pinIter was kept would refuse the right PIN if
+  // someone went back to it. pinLen names the hash it was counted for, since
+  // such a version changes the PIN without touching it.
   const PIN_ITERATIONS = 150000;
-  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  async function hashPin(pin, salt, kdf = PIN_KDF) {
-    const enc = new TextEncoder();
-    if (kdf !== PIN_KDF) return hex(await crypto.subtle.digest("SHA-256", enc.encode(salt + ":" + pin)));
-    const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
-    return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: PIN_ITERATIONS }, key, 256));
-  }
-  // Whether `pin` is the one set on this device. A right PIN hashed the old
-  // way is re-saved the new way, since this is the one moment the PIN is
-  // in hand. Wrong guesses count towards the backoff; a right one clears it.
-  async function checkPin(pin) {
-    const p = state.privacy;
-    const ok = (await hashPin(pin, p.pinSalt, p.pinKdf)) === p.pinHash;
-    if (ok) {
-      if (p.pinKdf !== PIN_KDF) { p.pinKdf = PIN_KDF; p.pinHash = await hashPin(pin, p.pinSalt); }
-      p.fails = 0; p.lockedUntil = 0;
-    } else {
-      p.fails = (p.fails || 0) + 1;
-      if (p.fails >= PIN_FREE_TRIES) {
-        const wait = Math.min(PIN_WAIT_MAX, PIN_WAIT_FIRST * Math.pow(2, p.fails - PIN_FREE_TRIES));
-        p.lockedUntil = Date.now() + wait;
-      }
-    }
-    savePrivacySettings();
-    return ok;
-  }
-  // Five free tries, then 30 s, doubling with every miss up to 15 minutes.
-  // Kept in localStorage with the rest, so a reload doesn't start it over.
-  const PIN_FREE_TRIES = 5, PIN_WAIT_FIRST = 30 * 1000, PIN_WAIT_MAX = 15 * 60 * 1000;
-  const pinWaitLeft = () => Math.max(0, (state.privacy.lockedUntil || 0) - Date.now());
+  const pinLock = window.Keel.lock.create({
+    how: "pbkdf2-text", iterations: PIN_ITERATIONS,
+    read() {
+      const p = state.privacy;
+      if (!p.pinHash) return null;
+      const len = p.pinLen && p.pinLen.of === p.pinHash.slice(0, 16) ? p.pinLen.n : 0;
+      return { hash: p.pinHash, salt: p.pinSalt, how: p.pinKdf === "pbkdf2" ? "pbkdf2-text" : "sha256-text",
+        iter: p.pinIter || PIN_ITERATIONS, len, fails: p.fails, until: p.lockedUntil };
+    },
+    write(c) {
+      const p = state.privacy;
+      if (c.hash) Object.assign(p, { pinHash: c.hash, pinSalt: c.salt, pinKdf: "pbkdf2", pinIter: c.iter });
+      if (c.len) p.pinLen = { n: c.len, of: p.pinHash.slice(0, 16) };
+      p.fails = c.fails; p.lockedUntil = c.until;
+      savePrivacySettings();
+    },
+  });
   function bufToB64(buf) {
     return btoa(String.fromCharCode(...new Uint8Array(buf)));
   }
@@ -5883,35 +5865,35 @@
 
       // On-screen keypad mirrors the PIN into `input` (still typable directly
       // too, e.g. with a physical keyboard) — dots show progress without
-      // revealing the digits. A matching PIN unlocks immediately, without
-      // needing to also press Unlock/Enter.
+      // revealing the digits. A PIN as long as the one set is checked at
+      // once, without needing to also press Unlock/Enter.
       function renderDots() {
         const len = input.value.length;
         const count = Math.max(4, len); // grows past 4 for longer PINs
         dots.innerHTML = "";
         for (let i = 0; i < count; i++) dots.appendChild(el("span", i < len ? "filled" : null));
       }
-      // Checked as it's typed from the shortest PIN on, so a right one opens
-      // without Unlock; a check that finishes after more digits came in is
-      // for a PIN that is no longer in the box, and says nothing.
-      async function onPinChanged() {
+      // Every check that misses counts towards the wait, the ones made as
+      // it's typed too: only counting Unlock's let anyone try PINs for ever.
+      // So none is made before the PIN is whole, and how long that is a PIN
+      // from before pinLen tells only once it's been right.
+      function onPinChanged() {
         renderDots();
-        const typed = input.value;
-        if (typed.length < 4 || pinWaitLeft()) return;
-        const ok = await checkPinQuietly(typed);
-        if (ok && input.value === typed) unlocked();
+        if (pinLock.complete(input.value)) tryPin();
       }
-      // A keystroke check only ever unlocks; a miss here is not a guess, or
-      // typing a 6-digit PIN would be two misses on the way.
-      async function checkPinQuietly(pin) {
-        const p = state.privacy;
-        const ok = (await hashPin(pin, p.pinSalt, p.pinKdf)) === p.pinHash;
-        if (ok) await checkPin(pin); // upgrades the hash, clears the backoff
-        return ok;
+      async function tryPin() {
+        if (pinLock.waitLeft()) { renderWait(); return; }
+        const typed = input.value;
+        input.value = "";
+        renderDots();
+        if (!typed) return;
+        if (await pinLock.check(typed) === "ok") unlocked();
+        else if (pinLock.waitLeft()) { showError(""); renderWait(); }
+        else { showError(i18n.t("Incorrect PIN")); input.focus(); }
       }
       let waitTimer = null;
       function renderWait() {
-        const left = pinWaitLeft();
+        const left = pinLock.waitLeft();
         keypad.classList.toggle("waiting", left > 0);
         input.disabled = left > 0;
         if (!left) { clearInterval(waitTimer); waitTimer = null; if (!errorEl.hidden && errorEl.dataset.wait) { errorEl.hidden = true; delete errorEl.dataset.wait; } return; }
@@ -5963,16 +5945,9 @@
         cleanup();
         resolve();
       }
-      form.onsubmit = async (e) => {
+      form.onsubmit = (e) => {
         e.preventDefault();
-        if (pinWaitLeft()) { renderWait(); return; }
-        const typed = input.value;
-        input.value = "";
-        renderDots();
-        if (!typed) return;
-        if (await checkPin(typed)) unlocked();
-        else if (pinWaitLeft()) { showError(""); renderWait(); }
-        else { showError(i18n.t("Incorrect PIN")); input.focus(); }
+        return tryPin();
       };
       bioBtn.onclick = async () => {
         errorEl.hidden = true;
@@ -6082,11 +6057,7 @@
     // The setup link's token leaves the address bar before anything else
     // shows, lock screen included: it used to sit there for as long as the
     // PIN prompt was up.
-    let savedHash = null;
-    if (Storage.hashHasSetup(location.hash)) {
-      savedHash = location.hash;
-      history.replaceState(null, "", location.pathname + location.search);
-    }
+    const savedSetup = Storage.takeSetupLink();
     if (state.privacy.enabled && !withinUnlockGrace()) { lockShowing = true; await showLockScreen(); }
     wireRelock();
     applyPrivacyScreen();
@@ -6097,18 +6068,16 @@
     // you to open could point this device at their repo and have every save
     // land there (0.259.2).
     let setupMsg = null, setupErr = false;
-    if (savedHash) {
-      const target = Storage.describeSetupHash(savedHash);
+    if (savedSetup) {
+      const target = Storage.describeSetup(savedSetup);
       const current = Storage.githubConnected ? Storage.githubInfo : null;
-      const ask = target
-        ? (current ? i18n.t('This link connects LifeLog on this device to the GitHub repo "{repo}", replacing the current connection to "{current}".', { repo: target, current: current.owner + "/" + current.repo })
+      const ask = (current ? i18n.t('This link connects LifeLog on this device to the GitHub repo "{repo}", replacing the current connection to "{current}".', { repo: target, current: current.owner + "/" + current.repo })
           : i18n.t('This link connects LifeLog on this device to the GitHub repo "{repo}".', { repo: target })) +
-          "\n\n" + i18n.t("Only continue if you made the link yourself, on another device of yours.")
-        : null;
-      if (ask && confirm(ask)) {
-        try { await Storage.connectFromHash(savedHash, null); setupMsg = i18n.t("Connected to your GitHub sync"); }
+          "\n\n" + i18n.t("Only continue if you made the link yourself, on another device of yours.");
+      if (confirm(ask)) {
+        try { await Storage.connectSetup(savedSetup, null); setupMsg = i18n.t("Connected to your GitHub sync"); }
         catch (e) { setupMsg = i18n.t("Setup link failed: {error}", { error: e.message || e }); setupErr = true; }
-      } else if (ask) {
+      } else {
         setupMsg = i18n.t("Setup link ignored"); setupErr = true;
       }
     }
@@ -6766,7 +6735,7 @@
     setSyncing, refreshStorageStatus, schedulePoll, versionBehind, APP_VERSION,
     saveVisualSettings, savePrivacySettings, attachSwipe,
     applyMonthLayout, applyFont, applyTheme, applyForceLayout, applyMotion,
-    prefersReducedMotion, biometricState, hashPin, randomHex, registerBiometric,
+    prefersReducedMotion, biometricState, pinLock, registerBiometric,
     applyPrivacyScreen, widgetsChanged: () => Widgets.changed(),
     isMobileLayout, switchToView,
     updateSteamRetryUnresolvedButton: Sync.updateSteamRetryUnresolvedButton,

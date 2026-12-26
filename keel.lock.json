@@ -1,5 +1,5 @@
 {
-  "version": "0.25.0",
+  "version": "0.26.0",
   "files": {
     "server.js": "8ee59ae7735c53c34585b6b319b72f1ebf399d32f94a093c9a2d70be19e11c88",
     "src/keel/qr.js": "2295f84ad67c118b0e21f57c4f056d782bb7bf9d894b90663a4a5c3c1f3b0399",
@@ -15,6 +15,10 @@
     "src/keel/syncguard.js": "6ff5d9fd1c451132332ab923b58804ec89980b2c849dbd1c82547c94f76cdb06",
     "src/keel/place.js": "e358466a93d1168374f5e1a0e56aa5f31d681c62abc1eae308dca4e33547bea3",
     "src/keel/phonebackup.js": "4e7c35ebf0833c8c4432d12124a8e709a1539210663743f240191bac070fe50b",
+    "src/keel/lock.js": "2f555bb6e46767b865868147578cbf382ba4625fa21ff382ba238ad65b05f6ce",
+    "src/keel/setuplink.js": "4552ee9726561623726ace7cabf56cbd6fbfd85545aa3caedd6b0a8da47f203d",
+    "src/keel/share.js": "9578e28b4c87ea2403d44880a42d37a09e0955d7210cde73677ce2545d64feea",
+    "src/keel/mcp.js": "985638bbeae533458ee53f32c3fff737be21603752389105d0b1089306a54ce6",
     "src/keel/sw-preview.js": "3c55e81926300b26d8038c27e3b97f85e9e29d78f195bbd9e1a86823db871c4c",
     "tools/release.js": "96431304ae97964a945076c0776aa4f16ceccf294612838ec14ae47ef133563d",
     "tools/note.js": "67bbcf490c1411857adb5dac3e2e895b712427f3f366070e2ba76f7b49ce9478",
@@ -35,8 +39,9 @@
     "tools/test-labels.js": "4c2367d8d31845f661cc7157513274a367e262fd85a6061a4951c3fb2fadd396",
     "tools/unreleased.js": "e2aab537190607ccf61e083f871875a669306320a88a805b9f56806f7d67f3fa",
     "tools/keel-sync.js": "a5c2311b512544997367deb0b05e8f4cdb2cae64f144edc1ef462264e0426f72",
-    "tools/keel-checks.js": "95f1315ae1917e613c41bd81cd3100f46a793ebbc3ee0c1d4777bbee83f4cde0",
+    "tools/keel-checks.js": "1dd90129115c3a0c25844f635369cdcacb6e215cd7264b7a694efa3ea8fc8133",
     "test/keel.test.js": "520c4d3be61fb1667955618191c510216ada98550ee2c2822643f279cfdee76e",
+    "test/run-all.js": "b52e30edae84332091c0d0409ef7192ecac16e79addb51c8d6f3a6c194d0165a",
     ".claude/skills/github-pages/SKILL.md": "c4f253041e5e36182ed594c03b8cc6e1d3a1cd04135d5ac84ea0806494f565be",
     "RULES.md": "f8fbc3bd6d29856e23fc2702f7becb5ad90d8fad6be365aa9cc890793023b84e",
     ".github/workflows/keel-android.yml": "d988ab912954412612c1ecbccbf435dbbe053dabe11a0f6c6fc4797a308a6245",

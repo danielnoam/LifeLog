@@ -72,6 +72,7 @@ global.window.LifeLogBacklog.init({ uid, backfillUpdatedAt });
 // notes.js needs nothing extra: app.js re-inits it with the real ctx (which
 // is where keepUnknown comes from) before normalize() is ever called.
 
+require("../src/keel/lock.js");
 require("../src/app.js");
 const App = global.window.LifeLogApp;
 
