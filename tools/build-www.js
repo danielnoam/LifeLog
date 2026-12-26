@@ -1,20 +1,25 @@
-// Copies the app into www/, which is what Capacitor bundles into the APK.
+// keel: copies the app into www/, which is what Capacitor bundles into the phone
+// apps, or www-desktop/ for the desktop app (Tauri, src-tauri/).
 //
-//   node tools/build-www.js [outDir]
+//   node tools/build-www.js [outDir] [--desktop]
 //
-// The list of files is sw.js's ASSETS — the same list the browser's offline
-// cache is built from — so there is one statement of what the app is made
+// The list of files is sw.js's ASSETS, the same list the browser's offline
+// cache is built from, so there is one statement of what the app is made
 // of, and a file missing from it is missing from both. Before copying, every
 // local file index.html loads is checked against that list, and a miss fails
 // the build rather than shipping an app that 404s on its own script.
 //
-// Also writes www/app-build.json: the version, the repo the build came from
-// (so the app knows whose Releases to check for a newer APK) and the web
-// copy's address (so a setup link made inside the app opens somewhere
-// another device can reach). See src/platform.js for what reads it.
+// Also writes app-build.json: the version, the repo the build came from (so
+// the app knows whose Releases to check for a newer version) and the web
+// copy's address. keel's platform.js reads it (Keel.platform.ready).
+//
+// An app with something of its own to do to the bundled index.html has a
+// page(html, { desktop, out, root }) in tools/app-build.js: it gets the page
+// as below, and returns it as it should ship (it may write files to out too).
 const fs = require("fs");
 const path = require("path");
 const { execSync } = require("child_process");
+const { appBuild } = require("./app-config.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const ARGS = process.argv.slice(2);
@@ -47,13 +52,13 @@ function appVersion(root = ROOT) {
   return m[1];
 }
 
-// owner/repo: from Actions when building there, else from the git remote.
 // <meta name="keel-site"> in index.html, ending in "/", or null.
 function siteMeta(root = ROOT) {
   const m = fs.readFileSync(path.join(root, "index.html"), "utf8").match(/<meta name="keel-site" content="(https:\/\/[^"]+)"/i);
   return m ? m[1].trim().replace(/\/?$/, "/") : null;
 }
 
+// owner/repo: from Actions when building there, else from the git remote.
 function repoSlug() {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
   try {
@@ -64,7 +69,7 @@ function repoSlug() {
 }
 
 // The app's copy of index.html differs from the web's in two places, both
-// about going edge to edge (0.178.0): viewport-fit=cover, which tells
+// about going edge to edge: viewport-fit=cover, which tells
 // Android's WebView to draw under the status and gesture bars so the top
 // bar's own colour fills them, and class="native" on <html>, so the padding
 // that keeps content clear of those bars applies from the very first frame
@@ -93,31 +98,6 @@ function desktopIndexHtml(html) {
   return out;
 }
 
-// The desktop copy loads its scripts as one file (2026-12-22). On Windows
-// every file the page asks for goes through the app shell one by one, and
-// about seventy of them held the first screen back by most of a second and
-// more. The plain <script defer src="src/…"> tags, in index.html's order,
-// become one src/app.bundle.js where the first of them stood; a tag with
-// anything more on it (errlog.js reads its data- attributes) stays as it
-// is, and has to come before them so the order can't change. Each file runs
-// in its own try, so one that throws stops only itself, as a separate
-// script would; the error is thrown again where the error log hears it.
-const BUNDLE = "src/app.bundle.js";
-const PLAIN_DEFER = /<script defer src="(src\/[^"?]+\.js)(?:\?[^"]*)?"><\/script>\n?/g;
-function desktopBundle(html, root = ROOT) {
-  const tags = [...html.matchAll(PLAIN_DEFER)];
-  if (!tags.length) throw new Error("index.html has no deferred scripts to bundle for the desktop copy");
-  const first = tags[0].index;
-  const after = html.slice(first).replace(PLAIN_DEFER, "");
-  if (/<script\b/.test(after)) throw new Error("a script tag that isn't bundled comes after the bundled ones; the desktop copy would run them out of order");
-  const files = tags.map((m) => m[1]);
-  const js = files.map((f) => "// ---- " + f + "\ntry {\n" + fs.readFileSync(path.join(root, f), "utf8") +
-    "\n} catch (e) { setTimeout(() => { throw e; }); }\n").join("");
-  const version = (tags[0][0].match(/\?v=([^"]+)"/) || [])[1];
-  const tag = '<script defer src="' + BUNDLE + (version ? "?v=" + version : "") + '"></script>\n';
-  return { html: html.slice(0, first) + tag + after, js, files };
-}
-
 function build(out = OUT, root = ROOT, desktop = DESKTOP) {
   const assets = assetList(root);
   const missing = referencedByIndex(root).filter((f) => !assets.includes(f));
@@ -125,6 +105,7 @@ function build(out = OUT, root = ROOT, desktop = DESKTOP) {
     throw new Error("index.html loads files sw.js's ASSETS doesn't list, so neither the offline cache " +
       "nor the app would have them: " + missing.join(", "));
   }
+  const { page } = appBuild(root);
   fs.rmSync(out, { recursive: true, force: true });
   for (const rel of assets) {
     const from = path.join(root, rel);
@@ -132,13 +113,11 @@ function build(out = OUT, root = ROOT, desktop = DESKTOP) {
     const to = path.join(out, rel);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     if (rel === "index.html") {
-      const html = fs.readFileSync(from, "utf8");
-      if (desktop) {
-        const b = desktopBundle(desktopIndexHtml(html), root);
-        fs.writeFileSync(to, b.html);
-        fs.mkdirSync(path.join(out, "src"), { recursive: true });
-        fs.writeFileSync(path.join(out, BUNDLE), b.js);
-      } else fs.writeFileSync(to, appIndexHtml(html));
+      const web = fs.readFileSync(from, "utf8");
+      const html = desktop ? desktopIndexHtml(web) : appIndexHtml(web);
+      const own = page ? page(html, { desktop, out, root }) : html;
+      if (typeof own !== "string") throw new Error("tools/app-build.js's page() returned no page");
+      fs.writeFileSync(to, own);
     }
     // What's merged since the last release, on top as "## [Unreleased]",
     // so a build of main says what it has beyond its version.
@@ -154,8 +133,8 @@ function build(out = OUT, root = ROOT, desktop = DESKTOP) {
     // GitHub Pages: the host is the owner lowercased, the path the repo as named.
     webUrl: siteMeta(root) || (repo ? "https://" + owner.toLowerCase() + ".github.io/" + name + "/" : null),
     builtAt: new Date().toISOString(),
-    // Which branch and commit, so Settings → About → Test builds knows a
-    // test build from the release (0.299.0).
+    // Which branch and commit, so the app can tell a test build from the
+    // release (keel's releases.js).
     branch: process.env.GITHUB_REF_NAME || null,
     sha: process.env.GITHUB_SHA || null,
   };
@@ -168,4 +147,4 @@ if (require.main === module) {
   const r = build();
   console.log("www: " + r.files + " files → " + path.relative(ROOT, r.out) + " (" + r.info.version + ", " + (r.info.repo || "no repo") + ")");
 }
-module.exports = { build, siteMeta, assetList, referencedByIndex, appVersion, appIndexHtml, desktopIndexHtml, desktopBundle };
+module.exports = { build, siteMeta, assetList, referencedByIndex, appVersion, appIndexHtml, desktopIndexHtml };

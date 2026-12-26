@@ -12,7 +12,9 @@
 // fails its tests. Fix it in keel, tag a release, sync each app.
 //
 // A file edited here since the last sync is never written over: the sync
-// stops and names it, unless --force (the edit is then lost).
+// stops and names it, unless --force (the edit is then lost). The same goes
+// for a file the app has of its own where keel now has one: move what's the
+// app's out of it first (tools/app-build.js for the build tools).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -48,6 +50,13 @@ function sync(from, { root = ROOT, force = false } = {}) {
   const before = check(root);
   if (before.changed.length && !force) {
     throw new Error("edited here since the last sync (" + before.changed.join(", ") + "). Move the change into keel first, or run again with --force to drop it.");
+  }
+  if (before.lock && !force) {
+    const own = list.files.filter((rel) => {
+      const to = path.join(root, rel), src = path.join(from, rel);
+      return !before.lock.files[rel] && fs.existsSync(to) && fs.existsSync(src) && hash(fs.readFileSync(to)) !== hash(fs.readFileSync(src));
+    });
+    if (own.length) throw new Error("keel " + list.version + " now has " + own.join(", ") + ", and this app has its own. Keep what's the app's somewhere else (CHANGELOG.md in keel says where), then run again with --force to take keel's.");
   }
   const files = {};
   for (const rel of list.files) {

@@ -18,7 +18,8 @@ global.window.LifeLogPlatform = platform;
 require("../src/desktop.js");
 const { dueNow, keptSince, notifyId, tick, start, prefs, setPref } = global.window.LifeLogDesktop;
 const { build, desktopIndexHtml } = require("../tools/build-www.js");
-const { collect, portable, zip, manifest } = require("../tools/desktop-files.js");
+const { collect, manifest } = require("../tools/desktop-files.js");
+const { portable } = require("../tools/app-build.js");
 
 let passed = 0;
 function test(name, fn) {
@@ -220,7 +221,7 @@ test("the bundle holds every deferred script, in index.html's order, each in its
 });
 
 test("a script tag that can't be bundled after the bundled ones fails the build", () => {
-  const { desktopBundle } = require("../tools/build-www.js");
+  const { desktopBundle } = require("../tools/app-build.js");
   const bad = '<script defer src="src/dates.js?v=1"></script>\n<script defer src="src/x.js" data-a="1"></script>\n<script defer src="src/app.js?v=1"></script>\n';
   assert.throws(() => desktopBundle(bad, ROOT), /out of order/);
 });

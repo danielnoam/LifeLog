@@ -32,11 +32,13 @@ function note(kind, file, { version, sha = process.env.GITHUB_SHA || "", at = ne
   return { kind, file: name, version, sha, at };
 }
 
-// The newest artifact of main for each kind, from GitHub's artifacts list.
+// The newest build of main for each kind, from GitHub's artifacts list: by
+// when its run started (run ids go up), not when it finished, since builds of
+// main overlap and an older one can finish last.
 function newest(artifacts, kind) {
   return (artifacts || [])
     .filter((a) => a && a.name === "unreleased-" + kind && !a.expired && a.workflow_run && a.workflow_run.head_branch === "main")
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;
+    .sort((a, b) => b.workflow_run.id - a.workflow_run.id)[0] || null;
 }
 
 // The notes found → build.json. A note whose file isn't there is dropped.

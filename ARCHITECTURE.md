@@ -79,7 +79,8 @@ native/             Android and iOS widgets, reminders, share extension
 src-tauri/          the Windows and Linux app's shell (Tauri)
 bridge/             the AI bridge: MCP server, command line, data guide
 proxy/              optional Cloudflare Worker: CORS proxy for Steam
-tools/              native build helpers, release.js and test-build.sh, and readme-shots.js
+tools/              app-build.js (what LifeLog adds to its builds), keel's build and
+                    release tools, and readme-shots.js
 docs/screenshots/   the README's screenshots
 test/               zero-dependency tests: node test/run-all.js
 server.js, start.cmd tiny static server
@@ -101,10 +102,16 @@ The files listed in `keel.lock.json` (server.js, src/keel/qr.js,
 src/keel/github.js, src/keel/drive.js, src/keel/errlog.js, src/keel/platform.js, src/keel/motion.js, src/keel/i18n.js, src/keel/releases.js,
 src/keel/update.js, src/keel/syncguard.js, src/keel/place.js (not loaded here), src/keel/sw-preview.js,
 tools/release.js, tools/note.js and tools/cut-release.js (a note, a release), tools/status.js (a PR's checks and builds),
-tools/match-release.js and tools/rebuild-test-builds.js (test builds keep up with releases), tools/android-version.js, tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
+tools/match-release.js and tools/rebuild-test-builds.js (test builds keep up with releases), the build tools (tools/app-config.js, build-www.js, android-manifest.js, android-version.js, ios-project.js, desktop-files.js,
+sign-apk.sh, test-build.sh), tools/keel-sync.js, tools/keel-checks.js (the contrast and CSP checks the tests use),
 test/keel.test.js, RULES.md, the github-pages skill) come from keel. Don't edit
 them here: `test/keel.test.js` fails. Change them in keel, tag a
 release there, then `node tools/keel-sync.js v<version>` in a PR here.
+
+What's LifeLog's own in a build is in two files keel reads and never
+writes: `keel.config.json` (names and plain switches) and
+`tools/app-build.js` (manifest entries, Info.plist keys, the desktop
+copy's one script file, the portable Windows app).
 
 ## Right to left
 

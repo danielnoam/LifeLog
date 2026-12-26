@@ -1,55 +1,34 @@
-// Adds what LifeLog needs to the generated iOS project, and stamps the version.
+// keel: adds what the app needs to the iOS project `npx cap add ios` writes,
+// and stamps the version.
 //
 //   node tools/ios-project.js
 //
-// The iOS counterpart of android-manifest.js and android-version.js, in one
-// step since both edit files `npx cap add ios` has just written.
-//
-// Info.plist gains:
-//
-// - UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace, so the phone
-//   backup (Settings → Sync) is in the Files app under On My iPhone → LifeLog.
-//   Without them the app's Documents folder exists but nobody can see it,
-//   which is no backup at all.
-// - NSCameraUsageDescription, for scanning a setup QR code. On Android that's
-//   Google's scanner, run by Play services, and LifeLog asks for nothing; on
-//   iOS the plugin opens the camera itself, and iOS closes an app that does
-//   so without saying why.
-// - ITSAppUsesNonExemptEncryption = false: the app uses only the system's
-//   HTTPS. Harmless for a sideloaded build, and it spares a question on every
-//   upload once there's a developer account and TestFlight.
-// - The widgets' lifelog:// scheme, Face ID's reason and the App Group the
-//   widgets share (0.217.0) — see the list below.
+// Info.plist gains ITSAppUsesNonExemptEncryption = false (the app uses only
+// the system's HTTPS), which spares a question on every upload once there's
+// a developer account and TestFlight. The rest is the app's own, from
+// tools/app-build.js's ios:
+//   plist    [key, value as XML] pairs (a camera reason, a URL scheme)
+//   minIos   "15.5": raises the oldest iOS, in the project and the Podfile
+//            alike (pod install refuses a project asking for less than a pod)
+//   files    { "App/AppDelegate.swift": (src) => src }, under ios/App
 //
 // project.pbxproj gets MARKETING_VERSION = APP_VERSION and
-// CURRENT_PROJECT_VERSION = the same number Android's versionCode is, so a
-// build is always higher than the one before without a second counter.
-//
-// The oldest iOS is raised from the template's 15.0 to 15.5, in the project
-// and the Podfile alike: Google's ML Kit (the QR scanner) needs 15.5, and
-// pod install refuses a project that asks for less than a pod does.
+// CURRENT_PROJECT_VERSION = the number Android's versionCode is, so a build
+// is always higher than the one before without a second counter.
 //
 // Idempotent, and fails loudly if what it edits isn't where it expects.
 const fs = require("fs");
 const path = require("path");
 const { appVersion } = require("./build-www");
 const { versionCode } = require("./android-version");
+const { appBuild } = require("./app-config.js");
 
+const OWN = appBuild().ios || {};
 const PLIST = [
-  ["UIFileSharingEnabled", "<true/>"],
-  ["LSSupportsOpeningDocumentsInPlace", "<true/>"],
-  ["NSCameraUsageDescription", "<string>LifeLog uses the camera to read the setup QR code from another device.</string>"],
   ["ITSAppUsesNonExemptEncryption", "<false/>"],
-  // The widgets (0.217.0): a tap on one opens lifelog://action/<action>,
-  // which src/widgets.js hands to runAction.
-  ["CFBundleURLTypes", "<array>\n\t\t<dict>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>io.github.danielnoam.lifelog</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>lifelog</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>"],
-  // The app lock's Face ID, through the Widgets plugin, as Android's fingerprint is.
-  ["NSFaceIDUsageDescription", "<string>LifeLog uses Face ID to unlock instead of your PIN.</string>"],
-  // The App Group the widgets read the app's snapshot through. AltStore and
-  // SideStore register it under a name of their own and rewrite this list,
-  // which native/widgets/ios/Shared reads before the name it was built with.
-  ["ALTAppGroups", "<array>\n\t\t<string>group.io.github.danielnoam.lifelog</string>\n\t</array>"],
+  ...(OWN.plist || []),
 ];
+const MIN_IOS = OWN.minIos || null;
 
 function patchPlist(xml) {
   let out = xml;
@@ -62,22 +41,20 @@ function patchPlist(xml) {
   return out;
 }
 
-const MIN_IOS = "15.5";
-
-function raiseMinIos(podfile) {
+function raiseMinIos(podfile, min = MIN_IOS) {
+  if (!min) return podfile;
   if (!/platform :ios, '[\d.]+'/.test(podfile)) throw new Error("Podfile has no platform :ios line");
-  return podfile.replace(/platform :ios, '[\d.]+'/, "platform :ios, '" + MIN_IOS + "'");
+  return podfile.replace(/platform :ios, '[\d.]+'/, "platform :ios, '" + min + "'");
 }
 
-function stampPbxproj(src, v) {
-  const build = versionCode(v);
+function stampPbxproj(src, v, min = MIN_IOS) {
   if (!/MARKETING_VERSION = [^;]+;/.test(src) || !/CURRENT_PROJECT_VERSION = [^;]+;/.test(src)) {
     throw new Error("project.pbxproj has no MARKETING_VERSION / CURRENT_PROJECT_VERSION to stamp");
   }
-  return src
+  const out = src
     .replace(/MARKETING_VERSION = [^;]+;/g, "MARKETING_VERSION = " + v + ";")
-    .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, "CURRENT_PROJECT_VERSION = " + build + ";")
-    .replace(/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/g, "IPHONEOS_DEPLOYMENT_TARGET = " + MIN_IOS + ";");
+    .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, "CURRENT_PROJECT_VERSION = " + versionCode(v) + ";");
+  return min ? out.replace(/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/g, "IPHONEOS_DEPLOYMENT_TARGET = " + min + ";") : out;
 }
 
 if (require.main === module) {
@@ -87,8 +64,12 @@ if (require.main === module) {
   const v = appVersion();
   fs.writeFileSync(plist, patchPlist(fs.readFileSync(plist, "utf8")));
   fs.writeFileSync(pbx, stampPbxproj(fs.readFileSync(pbx, "utf8"), v));
-  const podfile = path.join(app, "Podfile");
-  fs.writeFileSync(podfile, raiseMinIos(fs.readFileSync(podfile, "utf8")));
-  console.log("ios: Info.plist has " + PLIST.length + " LifeLog keys; version " + v + " (" + versionCode(v) + "); iOS " + MIN_IOS + " and later");
+  const own = { ...(OWN.files || {}) };
+  if (MIN_IOS) own.Podfile = ((then) => (src) => raiseMinIos(then ? then(src) : src))(own.Podfile);
+  for (const [rel, change] of Object.entries(own)) {
+    const file = path.join(app, rel);
+    fs.writeFileSync(file, change(fs.readFileSync(file, "utf8")));
+  }
+  console.log("ios: Info.plist has " + PLIST.length + " key(s) of the app's; version " + v + " (" + versionCode(v) + ")" + (MIN_IOS ? "; iOS " + MIN_IOS + " and later" : ""));
 }
 module.exports = { patchPlist, stampPbxproj, raiseMinIos, PLIST, MIN_IOS };
